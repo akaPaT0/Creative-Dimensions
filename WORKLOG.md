@@ -1,5 +1,11 @@
 # Worklog
 
+## 2026-11-29 · Prepare security hardening for release
+
+- Requested full production audit, hardening, and safe verification. Used an isolated branch from verified production main. Implemented dependency updates, atomic PostgreSQL quotas, idempotent checkout, private customer files, verified-copy tooling, avatar quotas and shop-only admin lookups; removed public dynamic image writes.
+- Main changes are in app/api, app/lib/security, app/lib/supabase and the supabase-security SQL files. Verification covers npm audit, typecheck/build, 12 existing tests, PostgreSQL concurrency/rollback, local HTTP routes and an ephemeral Supabase stack. Full evidence and release order are in SECURITY_HARDENING.md.
+- Hosted policy and Auth settings require renewed privileged access. The attachment inventory was read-only. Production deployment and removal of the verified legacy public copies remain approval gates.
+
 ## 2026-11-25 - New social share image
 
 - Owner supplied a new 1200x630 share image (bust, car, hermit crab keychain, QR stand; "Designed with taste. Printed with precision."). Saved it as `public/og-image-2026.jpg` (89 KB JPEG) and pointed `DEFAULT_OG_IMAGE` at it, so the home page, shop, `/review` and `/reviews` share it. Product pages keep their own photos. New file name so WhatsApp and Facebook don't reuse cached previews; old `og-image.jpg` kept for existing links.

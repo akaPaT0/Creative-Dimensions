@@ -1,5 +1,12 @@
 # Decisions
 
+## 2026-11-29 · Protect the shop within the shared Supabase project
+
+- Use service-only PostgreSQL quotas and serialized checkout so instances share enforcement. Keep the existing database, price validation and order shape. Use independent short and long application quotas where appropriate.
+- Keep bundled catalog WebPs and serve originals for unbundled photos. The compatibility image endpoint redirects and cannot create objects.
+- Store shop customer files in a private bucket, separate from catalog and Canvas assets. New share links expire in seven days. Preserve legacy staff links with access checks. Copy and verify old bytes before a separately approved public removal.
+- Use actual shop orders as evidence for analytics membership. Bind the production administrator to one verified Auth UUID and confirmed email. Shared Auth configuration stays a coordinated release decision.
+
 ## 2026-11-24 - Serve the existing catalog's resized photos as static files
 
 - Bundle the current catalog's 160, 400, 800 and 1600 px WebPs under `public/catalog-variants/`. Each filename hashes the image bytes, so the CDN can cache it as immutable. The custom loader, product sharing metadata, structured data and image sitemap resolve bundled photos on the shop domain.

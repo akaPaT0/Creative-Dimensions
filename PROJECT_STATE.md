@@ -1,5 +1,10 @@
 # Project state
 
+## Security hardening release candidate (2026-11-29)
+
+- The local codex/security-hardening branch updates dependencies, application quotas, checkout idempotency, customer storage, image handling, avatar limits and shop admin isolation. Production still serves the prior build. See SECURITY_HARDENING.md for release gates and rollback.
+- Disposable PostgreSQL and Supabase tests covered real concurrency, signed downloads, ownership and migration. Hosted read-only checks confirmed the public legacy inventory and no active custom firewall configuration. Hosted policy and shared Auth settings still require an authorized operator session.
+
 ## Static catalog photos (2026-11-24)
 
 - The storefront bundles four WebP sizes each for 162 photos found across 67 catalog listings. The browser selects a size and requests a static file from the shop CDN. The release includes 260 generated copies and 388 reused variant mappings.
