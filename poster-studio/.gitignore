@@ -3,3 +3,5 @@ renders-test/
 *.blend1
 __pycache__/
 assets/
+models/*
+!models/README.txt

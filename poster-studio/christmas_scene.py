@@ -33,6 +33,7 @@ SCENE_DEFAULTS = {
 }
 
 TABLE_H = 0.75  # metres from floor to tabletop (tabletop is z = 0)
+ANIM = {"flakes": [], "candles": []}  # filled while building, used by animate()
 
 
 def _hex(h):
@@ -109,8 +110,8 @@ def world_hdri(sc):
 def table(sc, fwd, right):
     tex = fetch_assets.local_path("texture:" + sc["table_texture"])
     me = bpy.data.meshes.new("Tabletop")
-    W, D = 3.0, 2.4
-    c = fwd * 0.7
+    W, D = 3.0, 4.0
+    c = fwd * 0.2
     corners = [c + right * sx * W / 2 + fwd * sy * D / 2 for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     me.from_pydata([tuple(v) for v in corners], [], [(0, 1, 2, 3)])
     top = _link(bpy.data.objects.new("Tabletop", me))
@@ -251,6 +252,7 @@ def candlestick(pos, scale=1.0):
     lo = _link(bpy.data.objects.new("Candle light", ld))
     lo.location = (tip + mathutils.Vector((0, 0, 0.012 * scale))).to_tuple()
     lo.visible_camera = False
+    ANIM["candles"].append((fl, lo, ld.energy))
 
 
 def gift(pos, size, color, ribbon, rot):
@@ -296,6 +298,8 @@ def bokeh_lights(rng, n, fwd, right, center_z):
 # ----------------------------------------------------------------------------- public
 def build(cfg, cfg_dir, product_lo, product_hi):
     """Everything except the falling snow (which needs the camera)."""
+    ANIM["flakes"].clear()
+    ANIM["candles"].clear()
     sc = cfg["scene"]
     rng = random.Random(sc["seed"])
     a = math.radians(cfg["camera"]["orbit_deg"])
@@ -344,7 +348,7 @@ def add_snow(cfg, cam):
             depth = focus * (0.5 + rng.random() ** 1.8 * 2.6)
             fx, fy = rng.uniform(-1.1, 1.1), rng.uniform(-1.1, 1.1)
             # keep flakes from covering the product: nothing in the centre in front of it
-            if not (depth < focus * 1.25 and abs(fx) < 0.42 and abs(fy) < 0.55):
+            if not (depth < focus * 1.3 and abs(fx) < 0.8 and abs(fy) < 0.6):
                 break
         x, y = fx * tx * depth, fy * ty * depth
         ob = proto.copy()
@@ -354,3 +358,32 @@ def add_snow(cfg, cam):
         r = focus * rng.uniform(0.0018, 0.0042)
         ob.scale = (r, r, r * 0.6)
         ob.location = m @ mathutils.Vector((x, y, -depth))
+        ANIM["flakes"].append((ob, depth))
+
+
+def animate(cfg, cam, n, fps):
+    """Video only: snow drifts down at a steady pace and the candles flicker."""
+    rng = random.Random(cfg["scene"]["seed"] + 2)
+    prefs = bpy.context.preferences.edit
+    old = prefs.keyframe_new_interpolation_type
+    prefs.keyframe_new_interpolation_type = "LINEAR"
+    tan_y = 18 / cam.data.lens
+    secs = n / fps
+    for ob, depth in ANIM["flakes"]:
+        # about 40% of the frame height per 8 s, a little faster or slower per flake, with sideways drift
+        fall = 0.4 * 2 * tan_y * depth * (secs / 8) * rng.uniform(0.7, 1.3)
+        drift = mathutils.Vector((rng.uniform(-0.15, 0.15) * fall, 0, 0))
+        p = ob.location.copy()
+        ob.location = p + mathutils.Vector((0, 0, fall / 2)) - drift / 2
+        ob.keyframe_insert("location", frame=1)
+        ob.location = p - mathutils.Vector((0, 0, fall / 2)) + drift / 2
+        ob.keyframe_insert("location", frame=n)
+    for flame, light, base_e in ANIM["candles"]:
+        s0 = flame.scale.copy()
+        for f in range(1, n + 1, 2):
+            k = 1 + 0.18 * (rng.random() - 0.5) + 0.08 * math.sin(f * 0.7 + rng.random())
+            light.data.energy = base_e * k
+            light.data.keyframe_insert("energy", frame=f)
+            flame.scale = (s0.x, s0.y, s0.z * (0.92 + 0.16 * rng.random()))
+            flame.keyframe_insert("scale", frame=f)
+    prefs.keyframe_new_interpolation_type = old

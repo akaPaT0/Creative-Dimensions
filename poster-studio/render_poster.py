@@ -28,6 +28,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import christmas_scene  # noqa: E402
+import overlay  # noqa: E402
 
 BASE_W_PER_M2 = float(os.environ.get("PS_BASE", "45"))
 WALL_DIST = 2.6  # back wall distance in product sizes: further = darker, moodier set
@@ -44,6 +45,18 @@ DEFAULTS = {
     "save_blend": True,
     "models": [],  # empty = demo spiral tree
     "scene": christmas_scene.SCENE_DEFAULTS,
+    "overlay": overlay.OVERLAY_DEFAULTS,
+    "video": {
+        "formats": ["story"],
+        "seconds": 8,
+        "fps": 30,
+        "samples": 64,  # per frame; denoising and grain hide the rest
+        "motion": "push_in",  # push_in | orbit | push_orbit
+        "push": 0.14,  # how far the camera moves in, as a fraction of its distance
+        "orbit_deg": 10,
+        "motion_blur": True,
+        "audio": "",  # optional music file, relative to the config
+    },
     "backdrop": {"color": "#0f0e0d", "roughness": 0.85},
     "lighting": {"preset": "dark_glow", "intensity": 1.0, "glow_color": "#ff7a3d", "rim_color": "#ffb08a"},
     "camera": {"elevation_deg": 10, "orbit_deg": -18, "lens_mm": 85, "fstop": 4.0, "fill": 0.68, "shift_y": 0.0},
@@ -99,6 +112,8 @@ def parse_args():
     p.add_argument("--preview", action="store_true")
     p.add_argument("--model", default="")
     p.add_argument("--formats", default="")
+    p.add_argument("--video", action="store_true", help="render an animated MP4 instead of stills")
+    p.add_argument("--frames", type=int, default=0, help="limit the number of video frames (for quick tests)")
     return p.parse_args(argv)
 
 
@@ -326,6 +341,8 @@ def import_model(path):
         bpy.ops.wm.ply_import(filepath=path)
     elif ext == ".fbx":
         bpy.ops.import_scene.fbx(filepath=path)
+    elif ext == ".3mf":
+        import_3mf(path)
     elif ext == ".blend":
         with bpy.data.libraries.load(path) as (src, dst):
             dst.objects = src.objects
@@ -339,6 +356,44 @@ def import_model(path):
         if o.type in ("CAMERA", "LIGHT"):
             bpy.data.objects.remove(o)
     return [o for o in bpy.data.objects if o not in before]
+
+
+def import_3mf(path):
+    """3MF (Bambu Studio / Creality Print / PrusaSlicer project). Blender has no built-in
+    importer, so read the mesh directly: the largest mesh in the file is taken as the product."""
+    import re
+    import zipfile
+    z = zipfile.ZipFile(path)
+    meshes = [i for i in z.infolist() if i.filename.lower().endswith(".model")]
+    best = None
+    for info in sorted(meshes, key=lambda i: -i.file_size):
+        text = z.read(info).decode("utf-8", "replace")
+        if "<vertex" in text:
+            best = (info.filename, text)
+            break
+    if not best:
+        raise ValueError("No mesh found in 3MF: " + path)
+    name, text = best
+    num = r"([-+0-9.eE]+)"
+    v = np.array(re.findall(rf'<vertex[^>]*?x="{num}"[^>]*?y="{num}"[^>]*?z="{num}"', text), dtype=np.float32)
+    t = np.array(re.findall(r'<triangle[^>]*?v1="(\d+)"[^>]*?v2="(\d+)"[^>]*?v3="(\d+)"', text), dtype=np.int32)
+    log(f"3MF mesh {name}: {len(v)} vertices, {len(t)} triangles")
+    me = bpy.data.meshes.new(os.path.splitext(os.path.basename(path))[0])
+    me.vertices.add(len(v))
+    me.vertices.foreach_set("co", (v * 0.001).ravel())  # millimetres -> metres
+    me.loops.add(t.size)
+    me.loops.foreach_set("vertex_index", t.ravel())
+    me.polygons.add(len(t))
+    me.polygons.foreach_set("loop_start", np.arange(0, t.size, 3, dtype=np.int32))
+    me.polygons.foreach_set("loop_total", np.full(len(t), 3, dtype=np.int32))
+    me.update(calc_edges=True)
+    me.validate()
+    me.polygons.foreach_set("use_smooth", np.ones(len(t), dtype=bool))
+    try:  # keep the faceted edges of the design crisp while smoothing curved surfaces
+        me.set_sharp_from_angle(angle=math.radians(35))
+    except AttributeError:
+        pass
+    return link(bpy.data.objects.new(me.name, me))
 
 
 def world_bbox(objs):
@@ -628,58 +683,134 @@ def main():
     out_dir = os.path.join(cfg_dir, cfg["output_dir"])
     os.makedirs(out_dir, exist_ok=True)
 
-    for fmt in cfg["formats"]:
+    formats = cfg["video"]["formats"] if args.video and not args.formats else cfg["formats"]
+    for fmt in formats:
         if fmt not in FORMATS:
             raise SystemExit(f"Unknown format {fmt}; use one of {list(FORMATS)}")
         t0 = time.time()
-        s = reset_scene()
-        setup_render(s, cfg, args.preview)
-
-        all_objs = []
-        for i, m in enumerate(models):
-            if m["path"]:
-                path = m["path"] if os.path.isabs(m["path"]) else os.path.join(cfg_dir, m["path"])
-                if not os.path.isfile(path):
-                    raise SystemExit(f"[poster-studio] Model file not found: {os.path.normpath(path)}\n"
-                                     f"Put the file there or fix \"path\" in the config (it is relative to the config file).")
-                log("importing", path)
-                objs = import_model(path)
-            else:
-                log("no model given, using the demo spiral tree")
-                objs = demo_spiral_tree()
-            if m["material"] != "keep":
-                mat = printed_material(m)
-                for o in objs:
-                    if o.type == "MESH":
-                        o.data.materials.clear()
-                        o.data.materials.append(mat)
-            place_model(objs, m, i)
-            all_objs += [o for o in objs if o.type == "MESH"]
-
-        lo, hi = world_bbox(all_objs)
-        size = max(hi.z - lo.z, hi.x - lo.x, hi.y - lo.y)
-        christmas = cfg["scene"]["preset"] == "christmas"
-        if christmas:
-            christmas_scene.build(cfg, cfg_dir, lo, hi)
-            cfg["lighting"]["preset"] = "christmas"
-        else:
-            make_sweep(s, cfg, size)
-        center = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z + (hi.z - lo.z) * 0.5)
-        make_lights(cfg, size, center)
-        cam = make_camera(s, cfg, lo, hi, fmt)
-        if christmas:
-            christmas_scene.add_snow(cfg, cam)
-
+        s, cam = build_scene(cfg, cfg_dir, models, fmt, args.preview)
         tag = f"{cfg['name']}_{fmt}" + ("_preview" if args.preview else "")
-        raw = os.path.join(out_dir, tag + "_raw.png")
-        final = os.path.join(out_dir, tag + ".png")
         if cfg["save_blend"] and not args.preview:
             bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, tag + ".blend"))
-        s.render.filepath = raw
-        log(f"rendering {fmt} {s.render.resolution_x}x{s.render.resolution_y} @ {s.render.resolution_percentage}% , {s.cycles.samples} samples")
-        bpy.ops.render.render(write_still=True)
-        finish_image(raw, final, cfg["look"])
-        log(f"saved {final} in {time.time() - t0:.0f}s")
+        if args.video:
+            render_video(s, cam, cfg, cfg_dir, out_dir, tag, fmt, args)
+        else:
+            render_still(s, cfg, cfg_dir, out_dir, tag, fmt)
+        log(f"{fmt} done in {time.time() - t0:.0f}s")
+
+
+def build_scene(cfg, cfg_dir, models, fmt, preview):
+    s = reset_scene()
+    setup_render(s, cfg, preview)
+    all_objs = []
+    for i, m in enumerate(models):
+        if m["path"]:
+            path = m["path"] if os.path.isabs(m["path"]) else os.path.join(cfg_dir, m["path"])
+            if not os.path.isfile(path):
+                raise SystemExit(f"[poster-studio] Model file not found: {os.path.normpath(path)}\n"
+                                 f"Put the file there or fix \"path\" in the config (it is relative to the config file).")
+            log("importing", path)
+            objs = import_model(path)
+        else:
+            log("no model given, using the demo spiral tree")
+            objs = demo_spiral_tree()
+        if m["material"] != "keep":
+            mat = printed_material(m)
+            for o in objs:
+                if o.type == "MESH":
+                    o.data.materials.clear()
+                    o.data.materials.append(mat)
+        place_model(objs, m, i)
+        all_objs += [o for o in objs if o.type == "MESH"]
+
+    lo, hi = world_bbox(all_objs)
+    size = max(hi.z - lo.z, hi.x - lo.x, hi.y - lo.y)
+    christmas = cfg["scene"]["preset"] == "christmas"
+    if christmas:
+        christmas_scene.build(cfg, cfg_dir, lo, hi)
+        cfg["lighting"]["preset"] = "christmas"
+    else:
+        make_sweep(s, cfg, size)
+    center = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z + (hi.z - lo.z) * 0.5)
+    make_lights(cfg, size, center)
+    cam = make_camera(s, cfg, lo, hi, fmt)
+    if christmas:
+        christmas_scene.add_snow(cfg, cam)
+    return s, cam
+
+
+def render_still(s, cfg, cfg_dir, out_dir, tag, fmt):
+    raw = os.path.join(out_dir, tag + "_raw.png")
+    clean = os.path.join(out_dir, tag + "_clean.png")
+    final = os.path.join(out_dir, tag + ".png")
+    s.render.filepath = raw
+    log(f"rendering {fmt} {s.render.resolution_x}x{s.render.resolution_y} @ {s.render.resolution_percentage}%, {s.cycles.samples} samples")
+    bpy.ops.render.render(write_still=True)
+    finish_image(raw, clean, cfg["look"])
+    if cfg["overlay"]["enabled"]:
+        size = (s.render.resolution_x * s.render.resolution_percentage // 100,
+                s.render.resolution_y * s.render.resolution_percentage // 100)
+        overlay.compose([clean], final, cfg, fmt, size, cfg_dir)
+        log("saved", final, "(with text) and", clean, "(without)")
+    else:
+        os.replace(clean, final)
+        log("saved", final)
+
+
+def animate_camera(cam, V, n):
+    """Slow push-in and/or orbit around the product, eased at both ends."""
+    focus = cam.data.dof.focus_object
+    pivot = bpy.data.objects.new("Camera Pivot", None)
+    bpy.context.scene.collection.objects.link(pivot)
+    pivot.location = focus.location
+    bpy.context.view_layer.update()
+    mw = cam.matrix_world.copy()
+    cam.parent = pivot
+    cam.matrix_parent_inverse = pivot.matrix_world.inverted()
+    cam.matrix_world = mw
+    push = V["push"] if "push" in V["motion"] else 0.0
+    orbit = math.radians(V["orbit_deg"]) if "orbit" in V["motion"] else 0.0
+    for f, t in ((1, 0.0), (n, 1.0)):
+        k = 1 + push / 2 - push * t
+        pivot.scale = (k, k, k)
+        pivot.rotation_euler.z = -orbit / 2 + orbit * t
+        pivot.keyframe_insert("scale", frame=f)
+        pivot.keyframe_insert("rotation_euler", frame=f)
+
+
+def render_video(s, cam, cfg, cfg_dir, out_dir, tag, fmt, args):
+    V = cfg["video"]
+    fps = V["fps"]
+    n = args.frames or int(V["seconds"] * fps)
+    s.frame_start, s.frame_end = 1, n
+    s.render.fps = fps
+    if not args.preview:
+        s.cycles.samples = V["samples"]
+    s.render.use_motion_blur = V["motion_blur"]
+    s.render.motion_blur_shutter = 0.5
+    animate_camera(cam, V, n)
+    if cfg["scene"]["preset"] == "christmas":
+        christmas_scene.animate(cfg, cam, n, fps)
+    frames_dir = os.path.join(out_dir, tag + "_frames")
+    os.makedirs(frames_dir, exist_ok=True)
+    s.render.filepath = os.path.join(frames_dir, "raw_")
+    log(f"rendering {n} frames ({n / fps:.1f}s @ {fps} fps) {fmt}, {s.cycles.samples} samples")
+    bpy.ops.render.render(animation=True)
+    finals = []
+    for i in range(1, n + 1):
+        raw = os.path.join(frames_dir, f"raw_{i:04d}.png")
+        fin = os.path.join(frames_dir, f"frame_{i:04d}.png")
+        look = dict(cfg["look"], seed=cfg["look"]["seed"] + i)  # fresh grain every frame, like real film
+        finish_image(raw, fin, look)
+        os.remove(raw)
+        finals.append(fin)
+    size = (s.render.resolution_x * s.render.resolution_percentage // 100,
+            s.render.resolution_y * s.render.resolution_percentage // 100)
+    out = os.path.join(out_dir, tag + ".mp4")
+    if not cfg["overlay"]["enabled"]:
+        cfg = dict(cfg, overlay=dict(cfg["overlay"], enabled=False))
+    overlay.compose(finals, out, cfg, fmt, size, cfg_dir, fps=fps, audio=V["audio"])
+    log("saved", out, "| frames kept in", frames_dir)
 
 
 if __name__ == "__main__":

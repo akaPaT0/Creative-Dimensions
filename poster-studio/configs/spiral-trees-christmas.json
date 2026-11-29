@@ -1,0 +1,63 @@
+{
+  "name": "spiral-trees",
+  "output_dir": "../renders",
+  "formats": [
+    "feed"
+  ],
+  "models": [
+    {
+      "path": "../models/twisted_christmas_tree.3mf",
+      "height_cm": 14.5,
+      "material": "pla_matte",
+      "color": "#174b35",
+      "position_cm": [
+        0,
+        0
+      ],
+      "rotation_deg": 0
+    },
+    {
+      "path": "../models/twisted_christmas_tree.3mf",
+      "height_cm": 11,
+      "material": "pla_matte",
+      "color": "#a51e2b",
+      "position_cm": [
+        -7.2,
+        3.5
+      ],
+      "rotation_deg": 40
+    },
+    {
+      "path": "../models/twisted_christmas_tree.3mf",
+      "height_cm": 9,
+      "material": "pla_matte",
+      "color": "#f5f1e8",
+      "position_cm": [
+        6.8,
+        2.5
+      ],
+      "rotation_deg": 80
+    }
+  ],
+  "scene": {
+    "preset": "christmas",
+    "gifts": false
+  },
+  "camera": {
+    "elevation_deg": 9,
+    "orbit_deg": -12,
+    "fstop": 4.0,
+    "fill": 0.74
+  },
+  "overlay": {
+    "product": "CH012",
+    "eyebrow": "NEW \u00b7 CHRISTMAS COLLECTION"
+  },
+  "video": {
+    "formats": [
+      "story"
+    ],
+    "seconds": 8,
+    "motion": "push_orbit"
+  }
+}

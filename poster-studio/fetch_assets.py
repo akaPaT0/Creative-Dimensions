@@ -20,6 +20,9 @@ CHRISTMAS = [
     "model:television_02",
     "model:wooden_candlestick",
     "texture:rosewood_veneer1",
+    "font:Ubuntu-Bold",
+    "font:Ubuntu-Medium",
+    "font:Ubuntu-Regular",
 ]
 
 
@@ -40,9 +43,14 @@ def _save(url, path):
     return path
 
 
+FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ufl/ubuntu/{}.ttf"  # Ubuntu Font Licence
+
+
 def fetch(spec, hdri_res="4k", model_res="1k", tex_res="2k"):
-    """spec = 'hdri:<id>' | 'model:<id>' | 'texture:<id>'. Returns the local path(s)."""
+    """spec = 'hdri:<id>' | 'model:<id>' | 'texture:<id>' | 'font:<Ubuntu-Bold>'. Returns the local path(s)."""
     kind, asset = spec.split(":", 1)
+    if kind == "font":
+        return _save(FONT_URL.format(asset), os.path.join(os.path.dirname(ROOT), "fonts", asset + ".ttf"))
     files = json.loads(_get(API + asset))
     folder = os.path.join(ROOT, asset)
     if kind == "hdri":
@@ -68,6 +76,10 @@ def local_path(spec, hdri_res="4k", model_res="1k", tex_res="2k"):
     """Path if already downloaded, else download it now."""
     kind, asset = spec.split(":", 1)
     folder = os.path.join(ROOT, asset)
+    if kind == "font":
+        p = os.path.join(os.path.dirname(ROOT), "fonts", asset + ".ttf")
+        if os.path.isfile(p):
+            return p
     if kind == "hdri":
         p = os.path.join(folder, f"{asset}_{hdri_res}.hdr")
         if os.path.isfile(p):
