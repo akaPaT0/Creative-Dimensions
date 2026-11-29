@@ -1,6 +1,7 @@
 package com.creativedimensionslb.shop
 
 import android.content.Context
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -15,6 +16,7 @@ import kotlin.math.roundToLong
 
 internal const val SHOP_ORIGIN = "https://www.creativedimensionslb.com"
 private const val IMAGE_HOST = "ypevaawhxhupjxjgkwdp.supabase.co"
+private const val IMAGE_PREFIX = "/storage/v1/object/public/product_images/"
 private const val MAX_CATALOG_BYTES = 2_000_000
 private const val MAX_CART_LINES = 40
 internal const val MAX_QUANTITY = 100
@@ -25,6 +27,7 @@ internal data class Personalization(val label: String, val example: String, val 
 
 internal data class Product(
     val id: String,
+    val slug: String,
     val name: String,
     val category: String,
     val subCategory: String,
@@ -35,6 +38,7 @@ internal data class Product(
     val options: List<Choice>,
     val personalization: Personalization?,
     val featured: Boolean,
+    val isNew: Boolean,
 ) {
     val startingPrice: Long get() = options.minOfOrNull { it.cents } ?: cents
 }
@@ -149,8 +153,8 @@ private fun parseCatalog(payload: String): List<Product> {
                 it.optInt("maxLength", 60).coerceIn(1, 60), it.optBoolean("required"),
             )
         }
-        Product(id, name, category, row.optString("subCategory"), row.optString("description"),
-            price, photos, colours, options, personalization, row.optBoolean("featured"))
+        Product(id, row.optString("slug"), name, category, row.optString("subCategory"), row.optString("description"),
+            price, photos, colours, options, personalization, row.optBoolean("featured"), row.optBoolean("isNew"))
     }.distinctBy { it.id }
 }
 
@@ -166,7 +170,19 @@ private fun imageUrl(value: String): String? {
     if (url.protocol != "https" || url.userInfo != null || (url.port != -1 && url.port != 443)) return null
     return when {
         url.host.equals("www.creativedimensionslb.com", ignoreCase = true) -> url.toExternalForm()
-        url.host == IMAGE_HOST && url.path.startsWith("/storage/v1/object/public/product_images/") -> url.toExternalForm()
+        url.host == IMAGE_HOST && url.path.startsWith(IMAGE_PREFIX) -> url.toExternalForm()
+        else -> null
+    }
+}
+
+internal fun catalogAssetKey(url: String): String? {
+    val uri = Uri.parse(url)
+    val path = uri.path ?: return null
+    val version = uri.getQueryParameter("v")?.takeIf { it.matches(Regex("[0-9]{1,16}")) }
+    return when {
+        uri.host == "www.creativedimensionslb.com" -> "site$path"
+        uri.host == IMAGE_HOST && path.startsWith(IMAGE_PREFIX) ->
+            path.removePrefix(IMAGE_PREFIX) + (version?.let { "@$it" }.orEmpty())
         else -> null
     }
 }

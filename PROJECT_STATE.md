@@ -2,8 +2,9 @@
 
 ## Native Android owner beta (2026-11-29)
 
-- Beta 0.2.0 replaces the browser launcher on `codex/android-beta` with native Kotlin and Compose screens for Home, catalog, product details and local cart. The signed owner build updates 0.1.0 in place. Package `com.creativedimensionslb.shop` targets API 36. See `android/README.md`.
-- Catalog data comes from the current production API. Native account, checkout, orders, invoices, custom requests and uploads remain pending. The separate `codex/security-hardening` candidate has its own deployment gates. No Play build has been submitted.
+- Beta 0.3.0 restores the dark storefront palette, hero, Christmas/Berbara, Featured and the curated collection tiles. Shop includes subcategory and price controls. The native quote form hands text to the shop’s WhatsApp chat; attachments are added there. Native Home, Shop and product loading skeletons and image error states replace empty image blocks.
+- The package bundles the website’s 400/800 px resized photos for all 162 current public catalog images. Item and price data still come from the existing production API, with last-successful catalog cache for offline browsing. Package `com.creativedimensionslb.shop` targets API 36 and updates the owner builds in place.
+- Native sign-in, checkout, orders, invoices, reviews, and in-app uploads remain pending. No Play build has been submitted. See `android/README.md`.
 
 ## Static catalog photos (2026-11-24)
 

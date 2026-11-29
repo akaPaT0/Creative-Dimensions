@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,23 +42,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val Ink = Color(0xFF221C19)
-private val Muted = Color(0xFF62544B)
-private val Clay = Color(0xFF943A1D)
-private val Canvas = Color(0xFFFFF9F3)
-private val Paper = Color(0xFFFFFFFF)
-private val Tint = Color(0xFFF4E9DF)
-private val Outline = Color(0xFFD8C9BF)
-private val Tile = RoundedCornerShape(18.dp)
-private val shopColors = lightColorScheme(
-    primary = Clay, onPrimary = Paper, primaryContainer = Color(0xFFF8DDC9),
-    secondaryContainer = Color(0xFFF8DDC9), onSecondaryContainer = Ink,
-    inverseSurface = Ink, inverseOnSurface = Canvas, inversePrimary = Color(0xFFF9C5A2),
+internal val Ink = Color(0xFFF6F2EF)
+internal val Muted = Color(0xFFBDB6B2)
+internal val Clay = Color(0xFFFF8B64)
+internal val Canvas = Color(0xFF0D0D0D)
+internal val Paper = Color(0xFF161619)
+internal val Tint = Color(0xFF262326)
+internal val Outline = Color(0xFF756C69)
+internal val Tile = RoundedCornerShape(18.dp)
+private val shopColors = darkColorScheme(
+    primary = Clay, onPrimary = Canvas, primaryContainer = Color(0xFF57352B),
+    secondaryContainer = Color(0xFF57352B), onSecondaryContainer = Ink,
+    inverseSurface = Ink, inverseOnSurface = Canvas, inversePrimary = Color(0xFF973A1F),
     onPrimaryContainer = Ink, background = Canvas, onBackground = Ink,
     surface = Paper, onSurface = Ink, surfaceVariant = Tint, onSurfaceVariant = Muted, outline = Outline,
 )
@@ -68,6 +68,7 @@ internal fun CreativeShop(data: ShopData, shortcut: String?, shortcutEvent: Int)
     var productId by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
+    var quoteProduct by rememberSaveable { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var products by remember { mutableStateOf(emptyList<Product>()) }
     var cart by remember { mutableStateOf(data.cartLines()) }
@@ -140,6 +141,7 @@ internal fun CreativeShop(data: ShopData, shortcut: String?, shortcutEvent: Int)
                 if (productId == null) NavigationBar(containerColor = Paper) {
                     NavigationBarItem(tab == "Home", { tab = "Home" }, { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
                     NavigationBarItem(tab == "Shop", { tab = "Shop" }, { Icon(Icons.AutoMirrored.Filled.List, null) }, label = { Text("Shop") })
+                    NavigationBarItem(tab == "Quote", { tab = "Quote" }, { Icon(Icons.Default.Edit, null) }, label = { Text("Quote") })
                     NavigationBarItem(tab == "Cart", { tab = "Cart" }, { CartIcon(cart.sumOf { it.quantity }) }, label = { Text("Cart") })
                 }
             },
@@ -148,7 +150,11 @@ internal fun CreativeShop(data: ShopData, shortcut: String?, shortcutEvent: Int)
             val body = Modifier.padding(padding).fillMaxSize().imePadding()
             when {
                 product != null -> key(product.id) {
-                    ProductDetail(product, body) { selection ->
+                    ProductDetail(product, body, onQuote = {
+                        quoteProduct = product.name
+                        productId = null
+                        tab = "Quote"
+                    }) { selection ->
                         val next = addCartLine(cart, selection)
                         if (next != null) updateCart(next)
                         scope.launch {
@@ -174,22 +180,22 @@ internal fun CreativeShop(data: ShopData, shortcut: String?, shortcutEvent: Int)
                     else next[index] = next[index].copy(quantity = quantity.coerceAtMost(MAX_QUANTITY))
                     updateCart(next)
                 }
-                products.isEmpty() && loading -> Box(body, contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(32.dp))
-                }
+                tab == "Quote" && productId == null -> QuoteScreen(body, quoteProduct)
+                products.isEmpty() && loading -> StorefrontLoading(if (productId == null) tab else "product", body)
                 products.isEmpty() && offline -> StatePanel(
                     body, "Shop unavailable", "Check your connection and try again.", "Try again",
                 ) { refresh++ }
-                tab == "Home" -> HomeScreen(products, offline, body,
+                tab == "Home" -> CuratedHome(products, offline, body,
                     onBrowse = { value ->
                         query = ""
                         category = value
                         tab = "Shop"
                         catalogScroll.requestScrollToItem(0)
                     },
-                    onProduct = { productId = it.id })
+                    onProduct = { productId = it.id }, onQuote = { quoteProduct = null; tab = "Quote" },
+                    onRefresh = { refresh++ })
                 else -> CatalogScreen(products, query, category, offline, body, catalogScroll,
-                    { query = it }, { category = it }, { productId = it.id })
+                    { query = it }, { category = it }, { productId = it.id }, { refresh++ })
             }
         }
     }
@@ -203,77 +209,30 @@ private fun CartIcon(count: Int) {
 }
 
 @Composable
-private fun HomeScreen(products: List<Product>, offline: Boolean, modifier: Modifier,
-    onBrowse: (String) -> Unit, onProduct: (Product) -> Unit) {
-    val featured = products.filter { it.featured }.ifEmpty { products }.take(8)
-    val seasonal = products.filter { it.category == "christmas" && it.photos.isNotEmpty() }
-    val hero = seasonal.firstOrNull { it.name.contains("reindeer", true) } ?: featured.firstOrNull()
-    val collections = products.map { it.category }.distinct()
-        .sortedWith(compareBy<String> { it != "christmas" }.thenBy { collectionName(it) })
-    LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        if (offline) item { OfflineNotice() }
-        item {
-            Box(Modifier.fillMaxWidth().heightIn(min = 310.dp).clip(RoundedCornerShape(24.dp)).background(Ink)) {
-                AsyncImage(hero?.photos?.firstOrNull(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                    listOf(Color(0xEE1F1916), Color(0xBB1F1916), Color(0x1A1F1916)),
-                )))
-                Column(Modifier.padding(23.dp).widthIn(max = 420.dp).align(Alignment.BottomStart),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("DESIGNED & PRINTED IN LEBANON", color = Color(0xFFFFC298),
-                        fontSize = 11.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
-                    Text("Custom 3D prints\nmade different", color = Color.White, fontSize = 33.sp,
-                        lineHeight = 37.sp, fontWeight = FontWeight.Bold)
-                    Text("Discover prints, gifts and pieces you can make your own.", color = Color(0xFFF5E5DC),
-                        modifier = Modifier.widthIn(max = 245.dp))
-                    Button(onClick = { onBrowse("") }, colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFF9C5A2), contentColor = Ink,
-                    )) { Text("Browse shop", fontWeight = FontWeight.SemiBold) }
-                }
-            }
-        }
-        if (collections.isNotEmpty()) item {
-            SectionTitle("Collections")
-            Spacer(Modifier.height(10.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                items(collections) { name ->
-                    val sample = products.firstOrNull { it.category == name && it.photos.isNotEmpty() }
-                    Surface(shape = Tile, color = Paper, onClick = { onBrowse(name) }) {
-                        Column(Modifier.width(124.dp)) {
-                            ProductImage(sample?.photos?.firstOrNull(), null, Modifier.fillMaxWidth().height(86.dp))
-                            Text(collectionName(name), Modifier.padding(10.dp), fontWeight = FontWeight.SemiBold,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        }
-        if (featured.isNotEmpty()) item {
-            SectionTitle("Featured prints")
-            Spacer(Modifier.height(10.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(featured, key = { it.id }) { product ->
-                    ProductCard(product, Modifier.width(158.dp), onProduct)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun CatalogScreen(products: List<Product>, query: String, category: String, offline: Boolean,
     modifier: Modifier, state: androidx.compose.foundation.lazy.grid.LazyGridState,
-    onQuery: (String) -> Unit, onCategory: (String) -> Unit, onProduct: (Product) -> Unit) {
+    onQuery: (String) -> Unit, onCategory: (String) -> Unit, onProduct: (Product) -> Unit, onRefresh: () -> Unit) {
+    var subcategory by rememberSaveable(category) { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf("Featured") }
+    var sortOpen by remember { mutableStateOf(false) }
     val categories = remember(products) { products.map { it.category }.distinct().sortedBy(::collectionName) }
-    val shown = remember(products, query, category) {
+    val subcategories = remember(products, category) {
+        products.filter { it.category == category }.map { it.subCategory }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+    val shown = remember(products, query, category, subcategory, sort) {
         val words = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-        products.filter { product ->
-            (category.isEmpty() || product.category == category) &&
+        val results = products.filter { product ->
+            (category.isEmpty() || product.category == category || (category == "new-arrivals" && product.isNew)) &&
+                (subcategory.isEmpty() || product.subCategory == subcategory) &&
                 words.all { term ->
                     listOf(product.name, product.description, collectionName(product.category),
                         collectionName(product.subCategory)).any { it.contains(term, ignoreCase = true) }
                 }
+        }
+        when (sort) {
+            "Price: low to high" -> results.sortedBy { it.startingPrice }
+            "Price: high to low" -> results.sortedByDescending { it.startingPrice }
+            else -> results
         }
     }
     LazyVerticalGrid(GridCells.Adaptive(145.dp), modifier = modifier, state = state,
@@ -297,16 +256,37 @@ private fun CatalogScreen(products: List<Product>, query: String, category: Stri
                     categories.forEach { name ->
                         FilterChip(category == name, { onCategory(name) }, label = { Text(collectionName(name)) })
                     }
+                    FilterChip(category == "new-arrivals", { onCategory("new-arrivals") }, label = { Text("New Arrivals") })
                 }
-                if (offline) OfflineNotice()
-                Text("${shown.size} ${if (shown.size == 1) "print" else "prints"}", color = Muted,
-                    style = MaterialTheme.typography.labelLarge)
+                if (subcategories.isNotEmpty()) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        FilterChip(subcategory.isEmpty(), { subcategory = "" }, label = { Text("All subcategories") })
+                        subcategories.forEach { name ->
+                            FilterChip(subcategory == name, { subcategory = name }, label = { Text(collectionName(name)) })
+                        }
+                    }
+                }
+                if (offline) OfflineNotice(onRefresh)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${shown.size} ${if (shown.size == 1) "print" else "prints"}", color = Muted,
+                        style = MaterialTheme.typography.labelLarge)
+                    Box {
+                        TextButton(onClick = { sortOpen = true }) { Text(sort + " ▾") }
+                        DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
+                            for (label in listOf("Featured", "Price: low to high", "Price: high to low")) {
+                                DropdownMenuItem(text = { Text(label) }, onClick = { sort = label; sortOpen = false })
+                            }
+                        }
+                    }
+                }
             }
         }
         if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             StatePanel(Modifier.fillMaxWidth(), "No matching prints", "Try another search or collection.", "Clear filters") {
                 onQuery("")
                 onCategory("")
+                subcategory = ""
             }
         }
         items(shown, key = { it.id }) { product -> ProductCard(product, Modifier.fillMaxWidth(), onProduct) }
@@ -314,7 +294,7 @@ private fun CatalogScreen(products: List<Product>, query: String, category: Stri
 }
 
 @Composable
-private fun ProductCard(product: Product, modifier: Modifier, onProduct: (Product) -> Unit) {
+internal fun ProductCard(product: Product, modifier: Modifier, onProduct: (Product) -> Unit) {
     Surface(modifier = modifier, shape = Tile, color = Paper, onClick = { onProduct(product) }) {
         Column {
             ProductImage(product.photos.firstOrNull(), null, Modifier.fillMaxWidth().aspectRatio(1f))
@@ -332,7 +312,7 @@ private fun ProductCard(product: Product, modifier: Modifier, onProduct: (Produc
 }
 
 @Composable
-private fun ProductDetail(product: Product, modifier: Modifier, onAdd: (CartLine) -> Unit) {
+private fun ProductDetail(product: Product, modifier: Modifier, onQuote: () -> Unit, onAdd: (CartLine) -> Unit) {
     var colour by rememberSaveable { mutableStateOf<String?>(null) }
     var option by rememberSaveable { mutableStateOf<String?>(null) }
     var text by rememberSaveable { mutableStateOf("") }
@@ -353,7 +333,7 @@ private fun ProductDetail(product: Product, modifier: Modifier, onAdd: (CartLine
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 ProductImage(photo, product.name, Modifier.fillMaxWidth().heightIn(max = 420.dp)
-                    .aspectRatio(1f).clip(Tile), scale = ContentScale.Fit)
+                    .aspectRatio(1f).clip(Tile), scale = ContentScale.Fit, large = true, retryVisible = true)
             }
             if (photos.size > 1) item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -405,6 +385,10 @@ private fun ProductDetail(product: Product, modifier: Modifier, onAdd: (CartLine
             }
             if (product.description.isNotBlank()) item {
                 Text(product.description, color = Muted, style = MaterialTheme.typography.bodyLarge)
+            }
+            item {
+                OutlinedButton(onClick = onQuote, modifier = Modifier.fillMaxWidth()) { Text("Want it custom? Get a quote") }
+                Text("Delivery across Lebanon or pickup", color = Muted, modifier = Modifier.padding(top = 9.dp))
             }
         }
         Surface(color = Paper, tonalElevation = 2.dp) {
@@ -491,21 +475,17 @@ private fun CartScreen(lines: List<CartLine>, modifier: Modifier, onShop: () -> 
 }
 
 @Composable
-private fun ProductImage(url: String?, description: String?, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
-    Box(modifier.background(Tint), contentAlignment = Alignment.Center) {
-        AsyncImage(url, description, Modifier.matchParentSize(), contentScale = scale)
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(text, color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
 }
 
 @Composable
-private fun OfflineNotice() {
-    Text("Showing the last loaded catalog", Modifier.fillMaxWidth().clip(Tile).background(Tint).padding(12.dp),
-        color = Muted)
+internal fun OfflineNotice(onRefresh: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(Tile).background(Tint).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("Showing the last loaded catalog", Modifier.weight(1f), color = Muted)
+        TextButton(onClick = onRefresh) { Text("Retry") }
+    }
 }
 
 @Composable

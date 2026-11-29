@@ -4,6 +4,7 @@
 
 - Patrick rejected the Trusted Web Activity after testing 0.1.0. Use Jetpack Compose for customer-facing UI and existing shop APIs for shared data and business rules. The native cart stays on-device until authenticated checkout is built.
 - Keep the package ID and owner signing key across owner updates. Implement and verify authenticated flows against a test backend, then coordinate with the shared backend hardening release before expanding the beta.
+- Use the site’s existing catalog manifest and optimized images as Android assets. Load new image URLs over HTTPS and show loading and error states. Treat the site’s dark palette, copy, seasonal lineup, Featured picks, and collection order as the design baseline.
 
 ## 2026-11-24 - Serve the existing catalog's resized photos as static files
 

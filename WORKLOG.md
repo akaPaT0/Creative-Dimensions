@@ -1,5 +1,11 @@
 # Worklog
 
+## 2026-11-29 - Restore curated mobile storefront details and image loading
+
+- Patrick reported blank photos, missing skeletons, and an incomplete translation of the mobile storefront. Added `CuratedHome.kt`, `StorefrontImages.kt`, and `QuoteScreen.kt`; updated catalog filters, product pictures, and the storefront theme.
+- Verified that the signed 0.3.0 APK packages 320 resized image files, covers all 162 live photo URLs, and updates in place. Android build, bundle generation and lint passed. API 36 emulator checks opened both seasonal collections, rendered catalog/detail photos with airplane mode enabled after the catalog was cached, and reached the native quote form. No WhatsApp quote was submitted.
+- Remaining: complete native sign-in, checkout, orders, reviews, and secure quote attachments before external closed testing.
+
 ## 2026-11-29 - Replace the browser launcher with native Android
 
 - Patrick tested 0.1.0 and requested the native experience originally intended. Beta 0.2.0 replaces the launch activity with `NativeShopActivity.kt`, `ShopScreen.kt`, and `ShopData.kt`. The native activity uses its own task so an open browser tab from 0.1.0 cannot become the launcher destination after upgrade.
