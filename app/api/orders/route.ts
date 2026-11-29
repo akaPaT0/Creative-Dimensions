@@ -1,9 +1,13 @@
 import { loadPromos } from "@/app/lib/supabase/promo-store";
-import { NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+import { readBoundedBody } from "@/app/lib/security/request-body";
+import { enforceRateLimits } from "@/app/lib/security/rate-limiter";
+import { after, NextResponse } from "next/server";
 import { getProducts } from "@/app/lib/products-db";
 import { telegramNotify, telegramSendDocument, telegramSendPhoto } from "@/app/lib/telegram";
 import { generateInvoicePdf } from "@/app/lib/invoicePdf";
-import { uploadPublicAsset } from "@/app/lib/supabase/storage";
+import { legacyOrderPreviewPath, signCustomerFile, storeCustomerFile } from "@/app/lib/supabase/customer-files";
+import sharp from "sharp";
 import {
   applyPromoRule,
   normalizePromoCode,
@@ -70,6 +74,7 @@ type OrderRecord = {
     unitPriceUSD: number;
     lineTotalUSD: number;
     previewImageUrl?: string;
+    previewAsset?: string;
     customizationSummary?: string;
     /** Chosen priced option, e.g. "Full set of 5". */
     option?: string;
@@ -136,38 +141,18 @@ function asText(value: unknown) {
 // Sanity limits so one account can't flood the shop with junk orders.
 const MAX_QUANTITY_PER_ITEM = 100;
 const MAX_LINES_PER_ORDER = 40;
-const MAX_ORDERS_PER_10_MINUTES = 3;
-const MAX_ORDERS_PER_DAY = 10;
+const MAX_CHECKOUT_BYTES = 4 * 1024 * 1024;
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 function asPositiveInt(value: unknown) {
   if (typeof value !== "number" || !Number.isFinite(value)) return 1;
   return Math.max(1, Math.floor(value));
 }
 
-const SUPABASE_HOST = (() => {
-  try {
-    return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || "").host;
-  } catch {
-    return "";
-  }
-})();
-const TRUSTED_IMAGE_HOSTS = new Set(
-  [SUPABASE_HOST, "www.creativedimensionslb.com", "creativedimensionslb.com"].filter(Boolean)
-);
-
-/** Only our own pictures: a generated preview, a site path, or a file in our storage. */
 function safePreviewUrl(value: unknown) {
   const raw = asText(value);
-  if (!raw) return "";
-  if (/^data:image\/(png|jpeg|webp);base64,/i.test(raw)) return raw;
-  if (raw.startsWith("/") && !raw.startsWith("//") && !raw.includes("\\")) return raw.slice(0, 500);
-  try {
-    const url = new URL(raw);
-    if (url.protocol === "https:" && TRUSTED_IMAGE_HOSTS.has(url.host)) return url.toString().slice(0, 1000);
-  } catch {
-    // not a URL
-  }
-  return "";
+  // Larger values are accepted only as bounded image data for server processing.
+  return raw.length <= 1000 || /^data:image\/(png|jpeg|webp);base64,/i.test(raw) ? raw : "";
 }
 
 function normalizeItems(raw: unknown): OrderRequestItem[] {
@@ -246,48 +231,50 @@ function fmtDate(value: string) {
   }).format(d);
 }
 
-function getProductPreviewImage(product: { images?: string[]; image?: string }) {
-  if (Array.isArray(product.images) && product.images.length > 0) return String(product.images[0] || "");
-  if (typeof product.image === "string") return product.image;
-  return "";
+function getProductPreviewImage(product: { images?: string[]; image?: string }, selected?: string) {
+  const photos = product.images ?? [];
+  if (selected && photos.includes(selected)) return selected;
+  return photos[0] || product.image || "";
 }
 
 function parseDataImageUrl(raw: string) {
-  const value = raw.trim();
-  const match = value.match(/^data:(image\/png|image\/jpeg|image\/webp);base64,([A-Za-z0-9+/=]+)$/i);
-  if (!match) return null;
-  const mime = match[1].toLowerCase();
-  const base64 = match[2];
-  let ext = "png";
-  if (mime === "image/jpeg") ext = "jpg";
-  if (mime === "image/webp") ext = "webp";
-  try {
-    const bytes = Buffer.from(base64, "base64");
-    if (!bytes.length) return null;
-    return { bytes, mime, ext };
-  } catch {
-    return null;
+  if (raw.length > 1_400_000) return null;
+  const match = raw.match(/^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/i);
+  return match ? Buffer.from(match[1], "base64") : null;
+}
+
+async function attachPrivatePreviews(order: OrderRecord, items: OrderRequestItem[]) {
+  for (const [index, item] of order.items.entries()) {
+    const raw = items[index]?.previewImageUrl;
+    if (!item.customizationSummary || !raw?.startsWith("data:")) continue;
+    const input = parseDataImageUrl(raw);
+    if (!input?.length || input.length > 1024 * 1024) continue;
+    try {
+      const bytes = await sharp(input, { limitInputPixels: 2_000_000 })
+        .rotate().resize({ width: 900, height: 900, fit: "inside", withoutEnlargement: true })
+        .webp({ quality: 82 }).toBuffer();
+      const path = "order-previews/" + order.id + "-" + index + ".webp";
+      await storeCustomerFile(path, bytes, "image/webp");
+      item.previewAsset = path;
+    } catch {
+      console.error("Could not store a private order preview");
+    }
+  }
+  if (order.items.some((item) => item.previewAsset)) {
+    const { error } = await supabaseAdmin.from("orders").update({ items: order.items }).eq("id", order.id).eq("user_id", order.userId);
+    if (error) console.error("Could not save private order preview references");
   }
 }
 
-async function persistCustomPreviewImage(params: {
-  rawUrl?: string;
-  orderNumber: string;
-  itemIndex: number;
-}) {
-  const raw = asText(params.rawUrl);
-  if (!raw) return "";
-  if (raw.startsWith("http://") || raw.startsWith("https://")) return raw;
-  const parsed = parseDataImageUrl(raw);
-  if (!parsed) return "";
-  const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const pathname = `order-previews/${params.orderNumber}-${params.itemIndex + 1}-${unique}.${parsed.ext}`;
-  const url = await uploadPublicAsset({
-    path: pathname,
-    bytes: parsed.bytes,
-    contentType: parsed.mime,
-  });
-  return url;
+async function presentOrder(order: OrderRecord) {
+  const items = await Promise.all(order.items.map(async ({ previewAsset, ...item }) => {
+    const legacyPath = legacyOrderPreviewPath(item.previewImageUrl || "");
+    const path = previewAsset || legacyPath;
+    if (!path) return item;
+    const signed = await signCustomerFile(path, 900);
+    return { ...item, previewImageUrl: signed ?? (legacyPath ? undefined : item.previewImageUrl) };
+  }));
+  return { ...order, items };
 }
 
 async function notifyOrderTelegram(params: {
@@ -400,8 +387,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Could not load your orders. Please try again." }, { status: 500 });
   }
 
-  const orders = (data ?? []).map((row) => rowToOrder(row as Record<string, unknown>));
-  return NextResponse.json({ orders });
+  const orders = await Promise.all((data ?? []).map((row) => presentOrder(rowToOrder(row))));
+  return NextResponse.json({ orders }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(req: Request) {
@@ -409,7 +396,23 @@ export async function POST(req: Request) {
   if ("response" in auth) return auth.response;
   const { userId } = auth;
 
-  const body = (await req.json().catch(() => null)) as
+  const key = req.headers.get("idempotency-key")?.trim() || "";
+  if (!UUID.test(key)) return NextResponse.json({ error: "Refresh checkout and try again." }, { status: 400 });
+
+  const bytes = await readBoundedBody(req, MAX_CHECKOUT_BYTES);
+  if (!bytes) return NextResponse.json({ error: "This cart is too large to submit online." }, { status: 413 });
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const { data: prior, error: priorError } = await supabaseAdmin.from("orders")
+    .select("*").eq("user_id", userId).eq("cd_idempotency_key", key).maybeSingle();
+  if (priorError) return NextResponse.json({ error: "Checkout is temporarily unavailable." }, { status: 503 });
+  if (prior) {
+    if (prior.cd_request_digest !== digest) return NextResponse.json({ error: "This checkout request was already used." }, { status: 409 });
+    return NextResponse.json({ ok: true, order: await presentOrder(rowToOrder(prior)) }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+  const attemptLimit = await enforceRateLimits(["checkout:attempts", userId, 20, 600]);
+  if (attemptLimit) return attemptLimit;
+
+  const body = await new Response(bytes).json().catch(() => null) as
     | { items?: unknown; addressId?: string; promoCode?: string }
     | null;
 
@@ -432,27 +435,6 @@ export async function POST(req: Request) {
         error: `You can order up to ${MAX_QUANTITY_PER_ITEM} of each item online. For bigger quantities, contact us on WhatsApp.`,
       },
       { status: 400 }
-    );
-  }
-
-  // Counted in the database, so the limit holds across all servers.
-  const now = Date.now();
-  const { data: recentOrders, error: recentError } = await supabaseAdmin
-    .from("orders")
-    .select("created_at")
-    .eq("user_id", userId)
-    .gte("created_at", new Date(now - 24 * 60 * 60 * 1000).toISOString());
-  if (recentError) {
-    console.error("Order rate check failed:", recentError);
-    return NextResponse.json({ error: "Could not create order. Please try again." }, { status: 503 });
-  }
-  const lastTenMinutes = (recentOrders ?? []).filter(
-    (row) => now - new Date(String(row.created_at)).getTime() < 10 * 60 * 1000
-  ).length;
-  if (lastTenMinutes >= MAX_ORDERS_PER_10_MINUTES || (recentOrders ?? []).length >= MAX_ORDERS_PER_DAY) {
-    return NextResponse.json(
-      { error: "You've placed several orders in a short time. Please wait a little, or contact us on WhatsApp." },
-      { status: 429 }
     );
   }
 
@@ -553,7 +535,7 @@ export async function POST(req: Request) {
       quantity: item.quantity,
       unitPriceUSD,
       lineTotalUSD: unitPriceUSD * item.quantity,
-      previewImageUrl: item.previewImageUrl || getProductPreviewImage(product),
+      previewImageUrl: getProductPreviewImage(product, item.previewImageUrl),
       customizationSummary: customizationSummary || undefined,
       ...(option ? { option } : {}),
       ...(personalization ? { personalization } : {}),
@@ -596,33 +578,11 @@ export async function POST(req: Request) {
 
   const totalUSD = subtotalUSD - discountUSD + shippingUSD;
 
-  const { data: numbers, error: numberError } = await supabaseAdmin.rpc("cd_next_document_numbers");
-  if (numberError || !numbers?.orderNumber || !numbers?.invoiceNumber) {
-    console.error("Could not allocate order/invoice numbers:", numberError);
-    return NextResponse.json({ error: "Could not create order. Please try again." }, { status: 503 });
-  }
-  const orderNumber = String(numbers.orderNumber);
-  const invoiceNumber = String(numbers.invoiceNumber);
   const createdAt = new Date().toISOString();
-
-  const finalizedItems = await Promise.all(
-    resolvedItems.map(async (item, index) => {
-      if (!item.customizationSummary) return item;
-      const previewImageUrl = await persistCustomPreviewImage({
-        rawUrl: item.previewImageUrl,
-        orderNumber,
-        itemIndex: index,
-      }).catch(() => "");
-      return {
-        ...item,
-        previewImageUrl: previewImageUrl || item.previewImageUrl || undefined,
-      };
-    })
-  );
 
   const order: OrderRecord = {
     id: `ORD-${crypto.randomUUID()}`,
-    orderNumber,
+    orderNumber: "",
     userId,
     status: "pending",
     createdAt,
@@ -632,7 +592,7 @@ export async function POST(req: Request) {
     totalUSD,
     promoCode: appliedPromoCode || undefined,
     invoice: {
-      invoiceNumber,
+      invoiceNumber: "",
       issuedAt: createdAt,
       paymentStatus: "pending",
     },
@@ -644,25 +604,34 @@ export async function POST(req: Request) {
       },
     ],
     address,
-    items: finalizedItems,
+    items: resolvedItems,
   };
 
-  // Persist order to Supabase
-  const { error: insertError } = await supabaseAdmin
-    .from("orders")
-    .insert(orderToRow(order, userId));
-
-  if (insertError) {
-    console.error("Failed to save order to Supabase:", insertError);
-    return NextResponse.json({ error: "Failed to save order. Please try again." }, { status: 500 });
-  }
-
-  // Fire Telegram notification in the background — do NOT await it so the
-  // user gets their success response immediately (PDF generation + uploads
-  // can take several seconds).
-  void notifyOrderTelegram({ userId, customerEmail: auth.email, order }).catch((error) => {
-    console.error("Order placed but Telegram notification failed:", error);
+  const { data, error } = await supabaseAdmin.rpc("cd_place_order", {
+    p_user_id: userId, p_key: key, p_digest: digest, p_order: orderToRow(order, userId),
   });
-
-  return NextResponse.json({ ok: true, order });
+  if (error || !data) {
+    console.error("Checkout transaction failed", error?.code);
+    return NextResponse.json({ error: "Could not create order. Please try again." }, { status: 503 });
+  }
+  if (data.status === "conflict") return NextResponse.json({ error: "This checkout request was already used." }, { status: 409 });
+  if (data.status === "limited") {
+    return NextResponse.json(
+      { error: "You've placed several orders in a short time. Please wait or contact us on WhatsApp." },
+      { status: 429, headers: { "Retry-After": String(data.retryAfter) } }
+    );
+  }
+  const placed = rowToOrder(data.order);
+  if (data.status === "created") {
+    after(async () => {
+      try {
+        await attachPrivatePreviews(placed, items);
+        const view = await presentOrder(placed);
+        await notifyOrderTelegram({ userId, customerEmail: auth.email, order: view });
+      } catch {
+        console.error("Order placed but post-checkout work failed");
+      }
+    });
+  }
+  return NextResponse.json({ ok: true, order: await presentOrder(placed) }, { headers: { "Cache-Control": "private, no-store" } });
 }

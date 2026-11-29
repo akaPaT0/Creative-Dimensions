@@ -27,28 +27,15 @@ async function telegramCall(path: string, init: RequestInit) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN is missing.");
 
-  const res = await fetch(`${TELEGRAM_API_BASE}/bot${token}${path}`, init);
-  const raw = await res.text();
-  let data: unknown = null;
+  let res: Response;
   try {
-    data = raw ? JSON.parse(raw) : null;
+    res = await fetch(TELEGRAM_API_BASE + "/bot" + token + path, { ...init, signal: AbortSignal.timeout(8000) });
   } catch {
-    data = raw;
+    throw new Error("Telegram request failed");
   }
-
-  if (!res.ok) {
-    throw new Error(
-      `Telegram HTTP ${res.status}: ${typeof data === "string" ? data : JSON.stringify(data)}`
-    );
-  }
-
-  if (
-    !data ||
-    typeof data !== "object" ||
-    (data as { ok?: boolean }).ok !== true
-  ) {
-    throw new Error(`Telegram API rejected request: ${JSON.stringify(data)}`);
-  }
+  if (!res.ok) throw new Error("Telegram HTTP " + res.status);
+  const data = await res.json().catch(() => null);
+  if (data?.ok !== true) throw new Error("Telegram rejected request");
 }
 
 export async function telegramNotify(text: string) {
