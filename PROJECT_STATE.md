@@ -3,7 +3,7 @@
 ## Security hardening release candidate (2026-11-29)
 
 - The local codex/security-hardening branch updates dependencies, application quotas, checkout idempotency, customer storage, image handling, avatar limits and shop admin isolation. Production still serves the prior build. See SECURITY_HARDENING.md for release gates and rollback.
-- Disposable PostgreSQL and Supabase tests covered real concurrency, signed downloads, ownership and migration. Hosted read-only checks confirmed the public legacy inventory and no active custom firewall configuration. Hosted policy and shared Auth settings still require an authorized operator session.
+- Disposable PostgreSQL and Supabase tests covered real concurrency, signed downloads, ownership and migration. The authenticated hosted audit verified Auth settings, RLS, five readable legacy files, the admin identity and the absence of a custom WAF. It found broad browser access in Canvas Storage policies. See PRODUCTION_SECURITY_ROLLOUT.md for the separate Canvas proposal and approval sequence. The Production admin UUID variable and private legacy copies are pending approval.
 
 ## Static catalog photos (2026-11-24)
 

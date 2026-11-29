@@ -1,5 +1,11 @@
 # Worklog
 
+## 2026-11-29 · Verify hosted security and prepare approval
+
+- Requested a completed hosted audit, Canvas compatibility, production attachment and admin verification, and a rollout for approval. Restored Supabase dashboard operator access and queried catalogs read-only. Verified hosted Auth limits, RLS and Storage grants, actual Vercel Production admin identity, live deployment protection and firewall state.
+- Found overly broad Canvas Storage access on the private bucket. Compared the live Canvas commit with the source and confirmed its project-list baseline. Expanded the disposable PostgreSQL fixture to cover a separate Canvas restriction and shop rollback isolation. All five legacy attachments passed public/service read and hash comparison. Three current short links worked.
+- Recorded outcomes in PRODUCTION_SECURITY_ROLLOUT.md. No production changes. Canvas containment, production UUID configuration, actual private copying, promotion and later public-file removal require approval.
+
 ## 2026-11-29 · Prepare security hardening for release
 
 - Requested full production audit, hardening, and safe verification. Used an isolated branch from verified production main. Implemented dependency updates, atomic PostgreSQL quotas, idempotent checkout, private customer files, verified-copy tooling, avatar quotas and shop-only admin lookups; removed public dynamic image writes.

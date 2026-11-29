@@ -31,8 +31,12 @@ insert into storage.buckets values ('cc_assets','cc_assets',false,null),('produc
 create table storage.objects (bucket_id text, name text);
 insert into storage.objects values ('cc_assets','canvas-test'),('cd-customer-files','private-test');
 alter table storage.objects enable row level security;
-grant select, insert, update, delete on storage.objects to authenticated;
-create policy canvas_existing_policy on storage.objects for all to authenticated using (true) with check (true);
+grant select, insert, update, delete on storage.objects to anon, authenticated, service_role;
+-- Model the hosted Canvas bucket grants and retain a deliberately broad policy
+-- so the shop policies must protect their own paths even with permissive rules.
+create policy canvas_hosted_fixture on storage.objects for all to public
+using (bucket_id = 'cc_assets') with check (bucket_id = 'cc_assets');
+create policy broad_browser_fixture on storage.objects for all to authenticated using (true) with check (true);
 SQL
 
 for file in supabase-orders-schema.sql supabase-commerce-schema.sql supabase-security-rate-limits.sql supabase-security-checkout.sql supabase-security-storage.sql supabase-security-analytics.sql; do
@@ -92,7 +96,23 @@ if query -c "set role authenticated; insert into storage.objects values ('produc
   echo 'Browser-created avatar unexpectedly allowed' >&2
   exit 1
 fi
+# The shop migration preserves Canvas policy behavior. Exercise the separate
+# proposed Canvas restriction without applying it to the production migration.
+test "$(query -c "set role anon; select count(*) from storage.objects where bucket_id='cc_assets'")" -eq 1
+query <<'SQL'
+create policy canvas_proposed_service_only on storage.objects as restrictive for all to anon, authenticated
+using (bucket_id <> 'cc_assets') with check (bucket_id <> 'cc_assets');
+SQL
+test "$(query -c "set role anon; select count(*) from storage.objects where bucket_id='cc_assets'")" -eq 0
+test "$(query -c "set role authenticated; select count(*) from storage.objects where bucket_id='cc_assets'")" -eq 0
+test "$(query -c "set role service_role; select count(*) from storage.objects where bucket_id='cc_assets'")" -eq 1
+if query -c "set role authenticated; insert into storage.objects values ('cc_assets','denied')" 2>/dev/null; then
+  echo 'Direct browser access to the isolated Canvas bucket unexpectedly allowed' >&2
+  exit 1
+fi
+
 query -f supabase-security-rollback.sql >/dev/null
+test "$(query -c "select count(*) from pg_policies where schemaname='storage' and policyname='canvas_proposed_service_only'")" -eq 1
 test "$(query -c 'select count(*) from public.orders')" -eq 4
 test "$(query -c "select count(*) from storage.objects where bucket_id='cd-customer-files'")" -eq 1
 echo 'PostgreSQL passed: concurrent rate limits, expiry, idempotency, order quotas, database permissions, account isolation and data-preserving rollback.'

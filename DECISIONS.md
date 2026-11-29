@@ -6,6 +6,7 @@
 - Keep bundled catalog WebPs and serve originals for unbundled photos. The compatibility image endpoint redirects and cannot create objects.
 - Store shop customer files in a private bucket, separate from catalog and Canvas assets. New share links expire in seven days. Preserve legacy staff links with access checks. Copy and verify old bytes before a separately approved public removal.
 - Use actual shop orders as evidence for analytics membership. Bind the production administrator to one verified Auth UUID and confirmed email. Shared Auth configuration stays a coordinated release decision.
+- Treat Canvas Storage containment as a separate, reversible change. Preserve Canvas's authenticated database paths and server-signed assets. Verify actual production attachment copies before a separately approved retirement of public sources. Stage the shop build behind deployment protection and promote that same build after smoke tests.
 
 ## 2026-11-24 - Serve the existing catalog's resized photos as static files
 

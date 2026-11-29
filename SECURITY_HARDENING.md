@@ -2,6 +2,8 @@
 
 Prepared November 29, 2026 against production main `8a12afc`, Vercel deployment `dpl_5kwsXFkfWvH2uEuR12GqSdd5TL4d`. Status is local release candidate. Production configuration, credentials, storage objects and code are untouched.
 
+The [hosted audit and approval sequence](PRODUCTION_SECURITY_ROLLOUT.md) supersedes the original hosted access limitations and proposed release steps below. It includes the Canvas Storage finding and confirms production attachment readability and the admin account to pin.
+
 ## Findings and changes
 
 | Severity | Verified finding | Release candidate |
@@ -21,7 +23,7 @@ Prepared November 29, 2026 against production main `8a12afc`, Vercel deployment 
 - Vercel returned no active or draft custom firewall configuration and zero configuration versions. Platform baseline protections are documented separately. The 24-hour CLI query returned application log rows and the filtered error query returned none. That sample cannot establish incident history. See [Vercel Firewall](https://vercel.com/docs/vercel-firewall).
 - Production returned 401 for signed-out admin and order reads and 403 for valid-shaped reset and review requests without a challenge. Vercel listed the production Turnstile configuration. The shop browser signs in directly with Supabase Auth, so this evidence does not cover provider-level sign-in CAPTCHA or limits. Supabase's public settings show email confirmation enabled. See [Supabase Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits).
 - Anonymous Supabase Data API HEAD readback returned a row range for public products and empty ranges for orders, profiles, address and collection tables. Reviews, promo records, filament records and document counters returned 401. Six `cc_*` relations returned empty anonymous ranges. Storage metadata confirmed `cc_assets` is private and `product_images` is public. Canvas source specifies separate table names, owner policies and service-only privileges for its hardened procedures.
-- The saved Management API credential returned 401. The browser dashboard did not load its authenticated panel. Hosted row policies, grants and authenticated cross-app access, plus exact Auth rate settings, CAPTCHA, refresh rotation, MFA and session settings, remain release gates. Use `supabase-security-inspect.sql` with an authorized hosted operator and synthetic scoped accounts. The new migrations leave Canvas tables, Auth settings and its storage policies untouched. A shared service-role credential still has project-wide privileges.
+- The saved Management API credential returned 401 in the original pass. The follow-up restored dashboard operator access and verified the hosted settings, grants and RLS. The shop migrations leave Canvas tables, Auth configuration and Canvas Storage policies untouched. A shared service-role credential still has project-wide privileges.
 
 ## Verification
 
