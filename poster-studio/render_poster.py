@@ -158,8 +158,29 @@ def setup_render(s, cfg, preview):
     c.samples = cfg["preview_samples"] if preview else cfg["samples"]
     c.use_adaptive_sampling = True
     c.adaptive_threshold = 0.02 if preview else 0.008
+    # Final-frame denoising: OpenImageDenoise at its best settings (albedo + normal guides,
+    # accurate prefilter), run on the GPU when there is one. (OptiX's denoiser is faster but
+    # softer; DLSS in Blender 5.3 only applies to the live viewport, not to final renders.)
     c.use_denoising = True
     c.denoiser = "OPENIMAGEDENOISE"
+    c.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+    c.denoising_prefilter = "ACCURATE"
+    c.denoising_quality = "HIGH"
+    c.denoising_use_gpu = use_gpu
+    c.use_light_tree = True  # many small lights (tree lights, candles, fairy lights): sample them smartly
+    c.use_guiding = not use_gpu  # path guiding helps indirect light in rooms; Cycles supports it on CPU
+    # Saved .blend files open with a fast viewport: DLSS denoise + upscale on NVIDIA RTX, else OIDN.
+    c.use_preview_denoising = True
+    for viewport_denoiser in ("DLSS", "AUTO", "OPENIMAGEDENOISE"):
+        try:
+            c.preview_denoiser = viewport_denoiser
+            break
+        except TypeError:
+            continue
+    try:
+        c.preview_denoising_upscale_quality = "QUALITY"
+    except (TypeError, AttributeError):
+        pass
     c.max_bounces = 10
     c.diffuse_bounces = 4
     c.glossy_bounces = 4
@@ -826,6 +847,7 @@ def render_video(s, cam, cfg, cfg_dir, out_dir, tag, fmt, args):
         s.cycles.samples = V["samples"]
     if args.samples:
         s.cycles.samples = args.samples
+    log(f"video: {n} frames ({n / fps:.1f}s @ {fps} fps) {fmt}, {s.cycles.samples} samples")
     s.render.use_motion_blur = V["motion_blur"]
     s.render.motion_blur_shutter = 0.5
     animate_camera(cam, V, n)
@@ -833,16 +855,26 @@ def render_video(s, cam, cfg, cfg_dir, out_dir, tag, fmt, args):
         christmas_scene.animate(cfg, cam, n, fps)
     frames_dir = os.path.join(out_dir, tag + "_frames")
     os.makedirs(frames_dir, exist_ok=True)
-    s.render.filepath = os.path.join(frames_dir, "raw_")
-    log(f"rendering {n} frames ({n / fps:.1f}s @ {fps} fps) {fmt}, {s.cycles.samples} samples")
-    bpy.ops.render.render(animation=True)
+    # Resumable: frames already on disk are skipped, so a long render can be stopped and started again.
+    done = {i for i in range(1, n + 1)
+            if os.path.isfile(os.path.join(frames_dir, f"frame_{i:04d}.png"))
+            or os.path.isfile(os.path.join(frames_dir, f"raw_{i:04d}.png"))}
+    for i in range(1, n + 1):
+        if i in done:
+            continue
+        s.frame_set(i)
+        s.render.filepath = os.path.join(frames_dir, f"raw_{i:04d}.png")
+        t0 = time.time()
+        bpy.ops.render.render(write_still=True)
+        log(f"frame {i}/{n} rendered in {time.time() - t0:.0f}s")
     finals = []
     for i in range(1, n + 1):
         raw = os.path.join(frames_dir, f"raw_{i:04d}.png")
         fin = os.path.join(frames_dir, f"frame_{i:04d}.png")
-        look = dict(cfg["look"], seed=cfg["look"]["seed"] + i)  # fresh grain every frame, like real film
-        finish_image(raw, fin, look)
-        os.remove(raw)
+        if not os.path.isfile(fin):
+            look = dict(cfg["look"], seed=cfg["look"]["seed"] + i)  # fresh grain every frame, like real film
+            finish_image(raw, fin, look)
+            os.remove(raw)
         finals.append(fin)
     size = (s.render.resolution_x * s.render.resolution_percentage // 100,
             s.render.resolution_y * s.render.resolution_percentage // 100)
