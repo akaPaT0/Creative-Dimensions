@@ -1,5 +1,10 @@
 # Project state
 
+## Android owner beta (2026-11-29)
+
+- `codex/android-beta` adds the `android/` app, package `com.creativedimensionslb.shop`, targeting API 36. The first build uses the existing mobile storefront through an Android browser session. Native launcher shortcuts open Shop, Cart, and Custom quote. Build and release instructions are in `android/README.md`.
+- The signed owner APK can be sideloaded. The canonical site has no Digital Asset Links statement yet, so Chrome displays its toolbar. Play setup and browser-based account, order, invoice and upload acceptance remain pending. The separate `codex/security-hardening` candidate has its own deployment gates.
+
 ## Static catalog photos (2026-11-24)
 
 - The storefront bundles four WebP sizes each for 162 photos found across 67 catalog listings. The browser selects a size and requests a static file from the shop CDN. The release includes 260 generated copies and 388 reused variant mappings.

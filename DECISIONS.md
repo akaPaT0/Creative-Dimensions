@@ -1,5 +1,10 @@
 # Decisions
 
+## 2026-11-29 - Reuse the mobile storefront for Android beta parity
+
+- Patrick asked for the full existing shop experience and account in the first Android beta. Use a Trusted Web Activity so the browser owns website sessions, storage, sign-in, uploads and navigation. Add Android features to `android/` as needed. Restrict launcher entry points to fixed HTTPS destinations on the canonical shop origin.
+- The owner APK has a separate local signing key. Verify the Play App Signing certificate before publishing any website association. Use the browser toolbar fallback until the association is served and verified. Keep the security hardening and Android release independently testable.
+
 ## 2026-11-24 - Serve the existing catalog's resized photos as static files
 
 - Bundle the current catalog's 160, 400, 800 and 1600 px WebPs under `public/catalog-variants/`. Each filename hashes the image bytes, so the CDN can cache it as immutable. The custom loader, product sharing metadata, structured data and image sitemap resolve bundled photos on the shop domain.

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Creative Dimensions</string>
+    <string name="opening_store">Opening the shop…</string>
+    <string name="browser_unavailable">Install or enable a web browser to open the shop.</string>
+    <string name="retry">Try again</string>
+    <string name="shop_shortcut">Shop</string>
+    <string name="cart_shortcut">Cart</string>
+    <string name="quote_shortcut">Custom quote</string>
+    <string name="asset_statements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://www.creativedimensionslb.com\" } }]</string>
+</resources>

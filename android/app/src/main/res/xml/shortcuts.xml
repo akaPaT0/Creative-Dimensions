@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="shop" android:shortcutShortLabel="@string/shop_shortcut">
+        <intent
+            android:action="com.creativedimensionslb.shop.OPEN_SHOP"
+            android:targetClass="com.creativedimensionslb.shop.StorefrontActivity"
+            android:targetPackage="com.creativedimensionslb.shop" />
+    </shortcut>
+    <shortcut android:shortcutId="cart" android:shortcutShortLabel="@string/cart_shortcut">
+        <intent
+            android:action="com.creativedimensionslb.shop.OPEN_CART"
+            android:targetClass="com.creativedimensionslb.shop.StorefrontActivity"
+            android:targetPackage="com.creativedimensionslb.shop" />
+    </shortcut>
+    <shortcut android:shortcutId="quote" android:shortcutShortLabel="@string/quote_shortcut">
+        <intent
+            android:action="com.creativedimensionslb.shop.OPEN_QUOTE"
+            android:targetClass="com.creativedimensionslb.shop.StorefrontActivity"
+            android:targetPackage="com.creativedimensionslb.shop" />
+    </shortcut>
+</shortcuts>

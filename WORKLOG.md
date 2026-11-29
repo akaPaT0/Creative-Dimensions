@@ -1,5 +1,11 @@
 # Worklog
 
+## 2026-11-29 - Build the first Android owner beta
+
+- Patrick asked for the existing mobile UI, accounts and shop functions in an Android app, with owner testing followed by a 14-person closed beta. Added `android/`, including the Gradle project, storefront activity, browser integration, launcher shortcuts and release instructions.
+- Built the debug APK, release APK and unsigned bundle, ran Android lint and signed the owner APK with a local key. On the API 36 emulator, opened the live home page, loaded a product, added it to the cart, verified cart totals and reopened the sign-in screen. Android registered all three shortcuts.
+- Used an isolated Windows worktree from `origin/main` after the Ubuntu SSH connection timed out. Next checks are real-phone acceptance, authenticated flows on staging, Digital Asset Links, and Play Console setup. The beta has not been uploaded to Play.
+
 ## 2026-11-25 - New social share image
 
 - Owner supplied a new 1200x630 share image (bust, car, hermit crab keychain, QR stand; "Designed with taste. Printed with precision."). Saved it as `public/og-image-2026.jpg` (89 KB JPEG) and pointed `DEFAULT_OG_IMAGE` at it, so the home page, shop, `/review` and `/reviews` share it. Product pages keep their own photos. New file name so WhatsApp and Facebook don't reuse cached previews; old `og-image.jpg` kept for existing links.
