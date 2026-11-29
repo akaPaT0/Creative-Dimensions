@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { checkRateLimit, getClientIp, recordFailedAttempt } from "@/app/lib/security/rate-limiter";
+import { enforceRateLimits, getClientIp } from "@/app/lib/security/rate-limiter";
 import { verifyTurnstileToken } from "@/app/lib/security/turnstile";
 import { parseReviewInput } from "@/app/lib/reviews";
 import { insertReview } from "@/app/lib/supabase/review-store";
@@ -13,6 +13,9 @@ function json(body: unknown, status = 200) {
 
 export async function POST(req: Request) {
   try {
+    const ip = getClientIp(req.headers);
+    const limit = await enforceRateLimits(["review:requests", ip, 15, 600]);
+    if (limit) return limit;
     if (req.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
       return json({ error: "Invalid request." }, 400);
     }
@@ -25,14 +28,6 @@ export async function POST(req: Request) {
     const parsed = parseReviewInput(body);
     if (!parsed.ok) return json({ error: parsed.error }, 400);
 
-    const ip = getClientIp(req.headers);
-    const ipKey = `review:ip:${ip}`;
-    const limit = checkRateLimit(ipKey);
-    if (!limit.allowed) {
-      const minutes = Math.ceil((limit.retryAfterSeconds || 300) / 60);
-      return json({ error: `Too many reviews from this connection. Please wait ${minutes} minute${minutes > 1 ? "s" : ""}.` }, 429);
-    }
-
     const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
     const turnstileToken = typeof body.turnstileToken === "string" ? body.turnstileToken : "";
     const production = process.env.NODE_ENV === "production";
@@ -44,8 +39,8 @@ export async function POST(req: Request) {
       if (!check.success) return json({ error: check.error || "Security check failed." }, 403);
     }
 
-    // Count every accepted submission so one connection can't flood the queue.
-    recordFailedAttempt(ipKey);
+    const submissionLimit = await enforceRateLimits(["review:accepted", ip, 5, 1800]);
+    if (submissionLimit) return submissionLimit;
     await insertReview(parsed.review);
 
     const r = parsed.review;
@@ -65,6 +60,6 @@ export async function POST(req: Request) {
     return json({ ok: true });
   } catch (error) {
     console.error("Review submission failed:", error);
-    return json({ error: error instanceof Error ? error.message : "Could not save your review." }, 500);
+    return json({ error: "Could not save your review." }, 500);
   }
 }

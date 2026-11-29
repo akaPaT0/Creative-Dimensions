@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/app/lib/supabase/admin";
-import {
-  checkRateLimit,
-  getClientIp,
-  recordFailedAttempt,
-} from "@/app/lib/security/rate-limiter";
+import { enforceRateLimits, getClientIp } from "@/app/lib/security/rate-limiter";
 import { verifyTurnstileToken } from "@/app/lib/security/turnstile";
 
 const shopOrigin = "https://www.creativedimensionslb.com";
@@ -20,6 +16,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
     }
     const ip = getClientIp(req.headers);
+    const limit = await enforceRateLimits(["reset:requests", ip, 20, 600]);
+    if (limit) return limit;
     const body = await req.json().catch(() => null);
 
     if (!body || typeof body !== "object") {
@@ -31,26 +29,6 @@ export async function POST(req: Request) {
 
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
-    }
-
-    // Rate limit password reset requests (prevent inbox spamming)
-    const ipKey = `reset:ip:${ip}`;
-    const emailKey = `reset:email:${email}`;
-    const ipLimit = checkRateLimit(ipKey);
-    const emailLimit = checkRateLimit(emailKey);
-
-    if (!ipLimit.allowed || !emailLimit.allowed) {
-      const minutes = Math.ceil(
-        Math.max(ipLimit.retryAfterSeconds || 300, emailLimit.retryAfterSeconds || 300) / 60
-      );
-      return NextResponse.json(
-        {
-          error: `Too many password reset requests. Please wait ${minutes} minute${
-            minutes > 1 ? "s" : ""
-          } before trying again.`,
-        },
-        { status: 429 }
-      );
     }
 
     const resendKey = process.env.CD_RESEND_API_KEY?.trim();
@@ -73,8 +51,11 @@ export async function POST(req: Request) {
       }
     }
 
-    recordFailedAttempt(ipKey);
-    recordFailedAttempt(emailKey);
+    const deliveryLimit = await enforceRateLimits(
+      ["reset:ip:short", ip, 5, 300], ["reset:ip:long", ip, 10, 1800],
+      ["reset:email:short", email, 2, 300], ["reset:email:long", email, 5, 3600]
+    );
+    if (deliveryLimit) return deliveryLimit;
 
     const requestUrl = new URL(req.url);
     const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(requestUrl.hostname);

@@ -2,12 +2,17 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { isPasswordPwned, validatePassword } from "@/app/lib/security/password-policy";
 
+import { enforceRateLimits, getClientIp } from "@/app/lib/security/rate-limiter";
+
 const invalidLink = "This reset link is invalid or has expired. Please request a new one.";
 
 export async function POST(request: Request) {
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
     return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
   }
+
+  const limit = await enforceRateLimits(["reset:complete", getClientIp(request.headers), 15, 600]);
+  if (limit) return limit;
 
   const body = await request.json().catch(() => null);
   const tokenHash = typeof body?.tokenHash === "string" ? body.tokenHash : "";
