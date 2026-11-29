@@ -11,12 +11,13 @@ android {
         applicationId = "com.creativedimensionslb.shop"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0-beta"
+        versionCode = 4
+        versionName = "0.4.0-beta"
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -26,31 +27,29 @@ android {
 }
 
 val storefront = rootProject.projectDir.parentFile
-val catalogManifest = storefront.resolve("catalog/static-image-variants.json")
-val catalogPhotos = providers.fileContents(layout.file(provider { catalogManifest })).asText.map { json ->
-    Regex(""""(?:400|800)"\s*:\s*"([a-f0-9]{64}\.webp)"""").findAll(json)
-        .map { it.groupValues[1] }.toSet()
-}
 
-abstract class BundleCatalogAssets : Sync() {
-    @get:Internal
-    abstract val generatedAssets: DirectoryProperty
-}
+// The app reads the website's photo-size manifest to load the same resized CDN copies.
+abstract class CopyCatalogManifest : DefaultTask() {
+    @get:InputFile
+    abstract val manifest: RegularFileProperty
 
-val bundleCatalogPhotos by tasks.registering(BundleCatalogAssets::class) {
-    inputs.property("catalogPhotos", catalogPhotos)
-    from(catalogManifest)
-    generatedAssets.set(layout.buildDirectory.dir("generated/shop-assets"))
-    into(generatedAssets)
-    from(storefront.resolve("public/catalog-variants")) {
-        include { it.name in catalogPhotos.get() }
-        into("catalog-variants")
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val out = outputDir.get().asFile
+        out.mkdirs()
+        manifest.get().asFile.copyTo(out.resolve("static-image-variants.json"), overwrite = true)
     }
-    doFirst { check(catalogPhotos.get().isNotEmpty()) { "No catalog photo variants found" } }
+}
+
+val copyCatalogManifest by tasks.registering(CopyCatalogManifest::class) {
+    manifest.set(storefront.resolve("catalog/static-image-variants.json"))
 }
 
 androidComponents.onVariants { variant ->
-    variant.sources.assets?.addGeneratedSourceDirectory(bundleCatalogPhotos, BundleCatalogAssets::generatedAssets)
+    variant.sources.assets?.addGeneratedSourceDirectory(copyCatalogManifest, CopyCatalogManifest::outputDir)
 }
 
 dependencies {

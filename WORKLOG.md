@@ -1,5 +1,13 @@
 # Worklog
 
+## 2026-11-29 - Redesign the Android app around the website's UI (Beta 0.4.0)
+
+- Patrick said the native app looked generic and asked for the website's design, adapted as a proper app rather than copied page by page. Rebuilt the Compose UI from the site's Tailwind sources: Geist, Ubuntu (logo) and Anton (seasonal word) fonts bundled under `res/font`; the site's colours, cards, pills, buttons, twinkling background, hero, Christmas/Berbara seasonal drop with the overlapping lineup, Featured, Explore Collections, custom-order band and social cards.
+- App structure replaces the web navbar and footer: bottom tabs (Home, Shop, Custom, Cart, Account), back bar with scroll title on pushed pages, sticky price and Add to cart bar on product pages, pull to refresh, haptics, product gallery pager with full-screen lightbox, colour swatches/options/name field like the site, local favourites, category pages, About and Contact screens, and the custom request sheet. New files: `App.kt`, `Theme.kt`, `Icons.kt`, `Chrome.kt`, `Cards.kt`, `Home.kt`, `Shop.kt`, `ProductPage.kt`, `Pages.kt`; removed `ShopScreen.kt`, `CuratedHome.kt`, `QuoteScreen.kt`.
+- Photos are no longer packed into the APK. The app maps each photo through `catalog/static-image-variants.json` to the same resized `/catalog-variants/` WebP the website serves, caches it on disk (Coil, 250 MB) and prefetches all card photos after the catalog loads. APK is 8.6 MB.
+- Checkout opens a sheet that sends the cart as a WhatsApp order message; sign-in shows a sheet explaining it arrives in the next beta. Neither writes to the backend.
+- Verified on the API 36 emulator with the signed owner build installed over 0.3.0 and after clearing app data: home, seasonal drop, Featured, collections, shop grid, filters, product page, add to cart, cart totals, checkout sheet, custom request sheet and account screen. Found and fixed a launch crash when the photo manifest was missing from the package. No WhatsApp message was sent and nothing was uploaded to Play. Not yet tested on a physical phone.
+
 ## 2026-11-29 - Restore curated mobile storefront details and image loading
 
 - Patrick reported blank photos, missing skeletons, and an incomplete translation of the mobile storefront. Added `CuratedHome.kt`, `StorefrontImages.kt`, and `QuoteScreen.kt`; updated catalog filters, product pictures, and the storefront theme.

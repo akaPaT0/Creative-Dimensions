@@ -12,4 +12,10 @@
             android:targetClass="com.creativedimensionslb.shop.NativeShopActivity"
             android:targetPackage="com.creativedimensionslb.shop" />
     </shortcut>
+    <shortcut android:shortcutId="quote" android:shortcutShortLabel="@string/quote_shortcut">
+        <intent
+            android:action="com.creativedimensionslb.shop.OPEN_QUOTE"
+            android:targetClass="com.creativedimensionslb.shop.NativeShopActivity"
+            android:targetPackage="com.creativedimensionslb.shop" />
+    </shortcut>
 </shortcuts>

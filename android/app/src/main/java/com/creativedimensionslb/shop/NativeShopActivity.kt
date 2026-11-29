@@ -7,7 +7,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,12 +21,9 @@ class NativeShopActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
         if (savedInstanceState == null) handleShortcut(intent)
         val shop = ShopData(applicationContext)
+        CatalogPhotos.install()
         val photos = CatalogPhotos(assets)
-        setContent {
-            CompositionLocalProvider(LocalCatalogPhotos provides photos) {
-                CreativeShop(shop, shortcut, shortcutEvent)
-            }
-        }
+        setContent { CreativeShop(shop, photos, shortcut, shortcutEvent) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -40,6 +36,7 @@ class NativeShopActivity : ComponentActivity() {
         shortcut = when (intent.action) {
             "com.creativedimensionslb.shop.OPEN_CART" -> "Cart"
             "com.creativedimensionslb.shop.OPEN_SHOP" -> "Shop"
+            "com.creativedimensionslb.shop.OPEN_QUOTE" -> "Quote"
             else -> null
         }
         if (shortcut != null) shortcutEvent++

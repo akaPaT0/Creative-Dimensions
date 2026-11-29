@@ -1,0 +1,483 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.creativedimensionslb.shop
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Space the screens leave for the top bar and bottom tab bar. */
+internal data class ChromeInsets(val top: Dp, val bottom: Dp)
+internal val LocalChrome = staticCompositionLocalOf { ChromeInsets(0.dp, 0.dp) }
+
+internal enum class Tab(val label: String, val icon: ImageVector) {
+    Home("Home", Lucide.Home), Shop("Shop", Lucide.Grid), Custom("Custom", Lucide.Sparkles),
+    Cart("Cart", Lucide.Cart), Account("Account", Lucide.User)
+}
+
+/** A pushed page on top of a tab: product, category, favourites, about, contact. */
+internal data class Page(val kind: String, val arg: String = "")
+
+@Composable
+internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: String?, shortcutEvent: Int) {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    val stack = rememberSaveable(saver = listSaver<SnapshotStateList<Page>, String>(
+        { it.map { p -> "${p.kind}|${p.arg}" } },
+        { it.map { s -> Page(s.substringBefore('|'), s.substringAfter('|')) }.toMutableStateList() })) { mutableStateListOf() }
+    var products by remember { mutableStateOf<List<Product>?>(null) }
+    var offline by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var cart by remember { mutableStateOf(data.cartLines()) }
+    var likes by remember { mutableStateOf(data.likes()) }
+    var quote by remember { mutableStateOf<Pair<String?, String?>?>(null) }
+    var checkout by remember { mutableStateOf(false) }
+    var signIn by remember { mutableStateOf(false) }
+    var toast by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(shortcutEvent) {
+        if (shortcutEvent > 0) {
+            stack.clear()
+            tab = when (shortcut) { "Cart" -> Tab.Cart; "Shop" -> Tab.Shop; "Quote" -> Tab.Custom; else -> tab }
+        }
+    }
+    LaunchedEffect(refresh) {
+        if (products == null) data.cachedProducts().takeIf { it.isNotEmpty() }?.let { products = it }
+        try {
+            val fresh = data.fetchProducts()
+            products = fresh
+            offline = false
+            photos.prefetch(context, fresh)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) {
+            offline = true
+            if (products == null) products = emptyList()
+        } finally { refreshing = false }
+    }
+    LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
+
+    fun saveCart(lines: List<CartLine>) { data.saveCart(lines); cart = lines }
+    fun push(page: Page) { stack.add(page) }
+    fun go(to: Tab) { stack.clear(); tab = to }
+    fun add(line: CartLine): Boolean {
+        val next = addCartLine(cart, line)
+        if (next == null) { toast = "Cart limit reached"; return false }
+        saveCart(next)
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        toast = "Added to cart"
+        return true
+    }
+    fun target(t: String) {
+        when {
+            t == "shop" -> go(Tab.Shop)
+            t == "quote" -> quote = null to null
+            t == "about" -> push(Page("about"))
+            t == "contact" -> push(Page("contact"))
+            t.startsWith("cat:") -> push(Page("category", t.removePrefix("cat:")))
+            t.startsWith("web:") -> openLink(context, Uri.parse(SHOP_ORIGIN + t.removePrefix("web:")))
+            t.startsWith("link:") -> openLink(context, Uri.parse(t.removePrefix("link:")))
+        }
+    }
+    fun whatsapp(text: String) = openLink(context, Uri.parse(WHATSAPP).buildUpon().appendQueryParameter("text", text).build())
+
+    val actions = remember(products, likes, cart) {
+        ShopActions(
+            open = { push(Page("product", it.id)) },
+            quickAdd = { p -> add(CartLine(p.id, p.name, p.photos.firstOrNull(), "", "", "", p.cents, 1)) },
+            toggleLike = { p ->
+                likes = if (p.id in likes) likes - p.id else likes + p.id
+                data.saveLikes(likes)
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            },
+            isLiked = { it.id in likes },
+        )
+    }
+
+    BackHandler(stack.isNotEmpty() || tab != Tab.Home) { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else tab = Tab.Home }
+
+    val page = stack.lastOrNull()
+    val product = page?.takeIf { it.kind == "product" }?.let { p -> products?.firstOrNull { it.id == p.arg } }
+    val showTabs = page?.kind != "product"
+    val density = LocalDensity.current
+    val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+    val navBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val chrome = ChromeInsets(statusTop + 60.dp, if (showTabs) navBottom + 68.dp else navBottom + 88.dp)
+
+    // One scroll state per screen so going back keeps your place.
+    val homeState = rememberLazyListState()
+    val shopState = rememberLazyGridState()
+    val cartState = rememberLazyListState()
+    val accountState = rememberLazyListState()
+    val customState = rememberLazyListState()
+    val pageLists = remember { mutableMapOf<String, LazyListState>() }
+    val pageGrids = remember { mutableMapOf<String, LazyGridState>() }
+    fun listFor(p: Page) = pageLists.getOrPut("${p.kind}|${p.arg}") { LazyListState() }
+    fun gridFor(p: Page) = pageGrids.getOrPut("${p.kind}|${p.arg}") { LazyGridState() }
+
+    val scrolled = when {
+        page == null -> when (tab) {
+            Tab.Home -> homeState.isScrolled(); Tab.Shop -> shopState.firstVisibleItemIndex > 0 || shopState.firstVisibleItemScrollOffset > 8
+            Tab.Cart -> cartState.isScrolled(); Tab.Account -> accountState.isScrolled(); Tab.Custom -> customState.isScrolled()
+        }
+        page.kind == "category" || page.kind == "favourites" -> gridFor(page).let { it.firstVisibleItemIndex > 0 || it.firstVisibleItemScrollOffset > 8 }
+        else -> listFor(page).isScrolled()
+    }
+
+    SiteTheme {
+        CompositionLocalProvider(LocalCatalogPhotos provides photos, LocalShopActions provides actions, LocalChrome provides chrome) {
+            Box(Modifier.fillMaxSize().background(CD.Bg)) {
+                SiteBackground()
+                AnimatedContent(page to tab, Modifier.fillMaxSize(), transitionSpec = {
+                    val forward = targetState.first != null && (initialState.first == null || stack.size > 0 && targetState.first == stack.last())
+                    if (targetState.first == null && initialState.first == null) fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                    else if (forward) (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(200))) togetherWith fadeOut(tween(150))
+                    else fadeIn(tween(200)) togetherWith (slideOutHorizontally(tween(240)) { it / 3 } + fadeOut(tween(180)))
+                }, label = "screen") { (p, t) ->
+                    val cat = p?.arg.orEmpty()
+                    when (p?.kind) {
+                        "product" -> {
+                            val item = products?.firstOrNull { it.id == p.arg }
+                            if (item == null) ProductLoading(products != null) { stack.removeAt(stack.lastIndex) }
+                            else ProductScreen(item, products.orEmpty(), listFor(p), item.id in likes,
+                                onLike = { actions.toggleLike(item) }, onAdd = ::add,
+                                onQuote = { quote = it to productUrl(item) }, onShop = { go(Tab.Shop) },
+                                onCategory = { push(Page("category", it)) }, onTarget = ::target)
+                        }
+                        "category" -> CategoryScreen(cat, categoryLabel(cat), CategoryIntros[cat] ?: "", products, gridFor(p),
+                            onShop = { go(Tab.Shop) }, onQuote = { quote = null to null }, onTarget = ::target)
+                        "favourites" -> CategoryScreen("favourites", "Favourites", "Prints you’ve liked, saved on this phone.", products,
+                            gridFor(p), onShop = { go(Tab.Shop) }, onQuote = { quote = null to null }, onTarget = ::target,
+                            select = { it.id in likes }, labelByCategory = true, emptyTitle = "No favourites yet",
+                            emptyText = "Tap the heart on any print to save it here.")
+                        "about" -> AboutScreen(products, listFor(p), { go(Tab.Shop) }, { quote = null to null }, ::target)
+                        "contact" -> ContactScreen(listFor(p), { quote = null to null }, ::target)
+                        else -> when (t) {
+                            Tab.Home -> Refreshable(refreshing, { refreshing = true; refresh++ }) {
+                                HomeScreen(products, offline, homeState, onCategory = { push(Page("category", it)) },
+                                    onShop = { go(Tab.Shop) }, onQuote = { quote = null to null }, onTarget = ::target,
+                                    onRetry = { refresh++ })
+                            }
+                            Tab.Shop -> Refreshable(refreshing, { refreshing = true; refresh++ }) {
+                                ShopScreen(products, offline, shopState, "", onQuote = { quote = null to null }, onTarget = ::target,
+                                    onRetry = { refresh++ })
+                            }
+                            Tab.Custom -> CustomScreen(customState) { quote = null to null }
+                            Tab.Cart -> CartScreen(cart, cartState, onShop = { go(Tab.Shop) }, onQuote = { quote = null to null },
+                                onOpen = { push(Page("product", it)) },
+                                onQuantity = { i, q ->
+                                    val next = cart.toMutableList()
+                                    if (q <= 0) next.removeAt(i) else next[i] = next[i].copy(quantity = q.coerceAtMost(MAX_QUANTITY))
+                                    saveCart(next)
+                                }, onCheckout = { checkout = true }, onTarget = ::target)
+                            Tab.Account -> AccountScreen(accountState, likes.size, onSignIn = { signIn = true },
+                                onFavourites = { push(Page("favourites")) }, onTarget = ::target)
+                        }
+                    }
+                }
+
+                TopBar(page, product, tab, scrolled, cart.sumOf { it.quantity },
+                    onBack = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) },
+                    onCart = { go(Tab.Cart) }, onHome = { go(Tab.Home); scope.launch { homeState.animateScrollToItem(0) } })
+
+                AnimatedVisibility(showTabs, Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+                    TabBar(tab, cart.sumOf { it.quantity }) { picked ->
+                        if (picked == tab && stack.isEmpty()) scope.launch {
+                            when (picked) {
+                                Tab.Home -> homeState.animateScrollToItem(0); Tab.Shop -> shopState.animateScrollToItem(0)
+                                Tab.Cart -> cartState.animateScrollToItem(0); Tab.Account -> accountState.animateScrollToItem(0)
+                                Tab.Custom -> customState.animateScrollToItem(0)
+                            }
+                        } else go(picked)
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                }
+
+                AnimatedVisibility(toast != null, Modifier.align(Alignment.BottomCenter).padding(bottom = chrome.bottom + 12.dp),
+                    enter = slideInVertically { it / 2 } + fadeIn(), exit = fadeOut()) {
+                    val message = toast ?: ""
+                    Row(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(CD.CardSolid)
+                        .border(1.dp, CD.w(.12f), RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Lucide.Check, null, Modifier.size(16.dp), tint = CD.Clay)
+                        Text(message, Modifier.padding(start = 8.dp, end = 12.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        if (message == "Added to cart") Text("View cart", Modifier.press({ toast = null; go(Tab.Cart) })
+                            .padding(horizontal = 10.dp, vertical = 8.dp), color = CD.Clay, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            quote?.let { (about, url) -> QuoteSheet(about, url, ::whatsapp) { quote = null } }
+            if (checkout) CheckoutSheet(cart, ::whatsapp) { checkout = false }
+            if (signIn) SignInSheet({ whatsapp("Hi Creative Dimensions, I want to ask about my order.") }) { signIn = false }
+        }
+    }
+}
+
+private fun LazyListState.isScrolled() = firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 8
+
+@Composable
+private fun Refreshable(refreshing: Boolean, onRefresh: () -> Unit, content: @Composable () -> Unit) {
+    PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) { content() }
+}
+
+// ── Top bar: logo on tabs, back + title on pages ───────────────────────────────────────
+
+@Composable
+private fun TopBar(page: Page?, product: Product?, tab: Tab, scrolled: Boolean, cartCount: Int, onBack: () -> Unit,
+    onCart: () -> Unit, onHome: () -> Unit) {
+    val solid = scrolled || page != null && page.kind == "product" && scrolled
+    val bg by animateColorAsState(if (scrolled) CD.Bg.copy(alpha = .985f) else Color.Transparent, label = "bar")
+    val line by animateColorAsState(if (scrolled) CD.w(.08f) else Color.Transparent, label = "line")
+    val title = when (page?.kind) {
+        "product" -> product?.name.orEmpty(); "category" -> categoryLabel(page.arg); "favourites" -> "Favourites"
+        "about" -> "About"; "contact" -> "Contact"; else -> null
+    }
+    Row(Modifier.fillMaxWidth().background(bg).drawBehind {
+        drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+    }.statusBarsPadding().height(60.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (page != null) {
+            RoundBarButton(Lucide.ChevronLeft, "Back", solid, onBack)
+            AnimatedVisibility(scrolled, Modifier.weight(1f), enter = fadeIn(), exit = fadeOut()) {
+                Text(title.orEmpty(), Modifier.padding(horizontal = 12.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            }
+            if (!scrolled) Spacer(Modifier.weight(1f))
+            Box {
+                RoundBarButton(Lucide.Cart, "Cart", solid, onCart)
+                if (cartCount > 0) CountBadge(cartCount, Modifier.align(Alignment.TopEnd))
+            }
+        } else {
+            Text("Creative Dimensions", Modifier.padding(start = 4.dp).press(onHome), style = TextStyle(brush = CD.LogoGradient,
+                fontFamily = Ubuntu, fontWeight = FontWeight.Bold, fontSize = 19.sp, letterSpacing = Tight))
+            Spacer(Modifier.weight(1f))
+            if (tab != Tab.Cart) Box {
+                RoundBarButton(Lucide.Cart, "Cart", true, onCart)
+                if (cartCount > 0) CountBadge(cartCount, Modifier.align(Alignment.TopEnd))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundBarButton(icon: ImageVector, label: String, filled: Boolean, onClick: () -> Unit) {
+    Box(Modifier.size(40.dp).press(onClick, scale = .9f).clip(CircleShape).background(if (filled) CD.w(.06f) else CD.Bg.copy(alpha = .55f))
+        .border(1.dp, CD.w(.1f), CircleShape), contentAlignment = Alignment.Center) {
+        Icon(icon, label, Modifier.size(19.dp), tint = Color.White)
+    }
+}
+
+@Composable
+private fun CountBadge(count: Int, modifier: Modifier) {
+    Text(if (count > 99) "99+" else "$count", modifier.offset(3.dp, (-3).dp).defaultMinSize(18.dp).clip(RoundedCornerShape(50))
+        .background(CD.Clay).padding(horizontal = 4.dp), color = Color.Black, fontSize = 10.sp, lineHeight = 18.sp,
+        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+}
+
+// ── Bottom tab bar ─────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun TabBar(active: Tab, cartCount: Int, onPick: (Tab) -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Color(0xFF0E0E10)).drawBehind {
+        drawLine(CD.w(.08f), Offset.Zero, Offset(size.width, 0f), 1.dp.toPx())
+    }.navigationBarsPadding().height(68.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Tab.entries.forEach { t ->
+            val on = t == active
+            val tint by animateColorAsState(if (on) CD.Clay else CD.w(.5f), label = "tab")
+            val pill by animateColorAsState(if (on) CD.Clay.copy(alpha = .14f) else Color.Transparent, label = "pill")
+            Column(Modifier.weight(1f).press({ onPick(t) }, scale = .92f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box {
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(pill).padding(horizontal = 18.dp, vertical = 5.dp)) {
+                        Icon(t.icon, t.label, Modifier.size(21.dp), tint = tint)
+                    }
+                    if (t == Tab.Cart && cartCount > 0) CountBadge(cartCount, Modifier.align(Alignment.TopEnd))
+                }
+                Text(t.label, Modifier.padding(top = 3.dp), color = tint, fontSize = 11.sp, lineHeight = 14.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+            }
+        }
+    }
+}
+
+// ── Custom tab ─────────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun CustomScreen(state: LazyListState, onStart: () -> Unit) {
+    val chrome = LocalChrome.current
+    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = chrome.top + 16.dp,
+        bottom = chrome.bottom + 24.dp)) {
+        item {
+            Text("CUSTOM ORDERS", color = CD.Clay, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
+            Text("Made exactly how you want it", Modifier.padding(top = 10.dp), fontSize = 32.sp, lineHeight = 36.sp,
+                fontWeight = FontWeight.ExtraBold, letterSpacing = Tight)
+            Text("Custom parts, prototypes, props, gifts and business pieces, designed and printed in-house in Lebanon.",
+                Modifier.padding(top = 12.dp), color = CD.w(.7f), fontSize = 15.sp, lineHeight = 23.sp)
+            PrimaryButton("Start a request", Modifier.fillMaxWidth().padding(top = 24.dp), fontSize = 16, onClick = onStart)
+        }
+        item {
+            Column(Modifier.padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(
+                    Triple(Lucide.FileUp, "Send the idea", "An STL file, a photo, a sketch or a reference link."),
+                    Triple(Lucide.Palette, "We plan and quote", "Size, material and colour, with a clear price and timing."),
+                    Triple(Lucide.Sparkles, "You see a preview", "We check the details with you before anything is printed."),
+                    Triple(Lucide.Truck, "Printed and delivered", "Pickup or delivery across Lebanon."),
+                ).forEachIndexed { i, (icon, title, text) ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CD.Card)
+                        .border(1.dp, CD.w(.1f), RoundedCornerShape(20.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(CD.Clay.copy(alpha = .12f)),
+                            contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(20.dp), tint = CD.Clay) }
+                        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(text, Modifier.padding(top = 2.dp), color = CD.w(.55f), fontSize = 13.sp, lineHeight = 18.sp)
+                        }
+                        Text("0${i + 1}", color = CD.w(.15f), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+        }
+        item {
+            Text("Questions first? Message us on WhatsApp from the Account tab.", Modifier.fillMaxWidth().padding(top = 24.dp),
+                color = CD.w(.4f), fontSize = 12.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+// ── Account tab ────────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun AccountScreen(state: LazyListState, favourites: Int, onSignIn: () -> Unit, onFavourites: () -> Unit,
+    onTarget: (String) -> Unit) {
+    val chrome = LocalChrome.current
+    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = chrome.top + 16.dp,
+        bottom = chrome.bottom + 24.dp)) {
+        item {
+            Text("Account", fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = Tight)
+            Card(Modifier.padding(top = 20.dp).fillMaxWidth(), RoundedCornerShape(20.dp), fill = CD.Card) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(CD.Clay.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+                        Icon(Lucide.User, null, Modifier.size(22.dp), tint = CD.Clay)
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                        Text("Guest", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Sign in to track orders and save favourites.", color = CD.w(.55f), fontSize = 13.sp, lineHeight = 18.sp)
+                    }
+                }
+                SecondaryButton("Sign in or create account", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth(),
+                    fill = CD.w(.06f), radius = 12.dp, vertical = 12.dp, onClick = onSignIn)
+            }
+        }
+        item { AccountGroup(listOf(
+            Triple(Lucide.Heart, if (favourites > 0) "Favourites · $favourites" else "Favourites", onFavourites),
+            Triple(Lucide.Package, "Track an order") { onTarget("link:$WHATSAPP?text=" + Uri.encode("Hi Creative Dimensions, I want to track my order.")) },
+        )) }
+        item { AccountGroup(listOf(
+            Triple(Lucide.Sparkles, "About Creative Dimensions") { onTarget("about") },
+            Triple(Lucide.Message, "Contact us") { onTarget("contact") },
+            Triple(Lucide.Instagram, "Instagram") { onTarget("link:$INSTAGRAM") },
+        )) }
+        item { AccountGroup(listOf(
+            Triple(Lucide.Star, "Reviews") { onTarget("web:/reviews") },
+            Triple(Lucide.Shield, "Privacy Policy") { onTarget("web:/privacy") },
+            Triple(Lucide.FileText, "Terms of Service") { onTarget("web:/terms") },
+        )) }
+        item {
+            Column(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Creative Dimensions", style = TextStyle(brush = CD.LogoGradient, fontFamily = Ubuntu, fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp))
+                Text("Designed with taste. Printed with precision.", Modifier.padding(top = 4.dp), color = CD.w(.4f), fontSize = 12.sp)
+                Text("Version ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 4.dp), color = CD.w(.25f), fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountGroup(rows: List<Triple<ImageVector, String, () -> Unit>>) {
+    Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CD.Card)
+        .border(1.dp, CD.w(.1f), RoundedCornerShape(20.dp))) {
+        rows.forEachIndexed { i, (icon, label, onClick) ->
+            Row(Modifier.fillMaxWidth().press(onClick, scale = .99f).drawBehind {
+                if (i < rows.lastIndex) drawLine(CD.w(.07f), Offset(56.dp.toPx(), size.height), Offset(size.width, size.height), 1.dp.toPx())
+            }.padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, Modifier.size(20.dp), tint = CD.w(.7f))
+                Text(label, Modifier.weight(1f).padding(start = 20.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Icon(Lucide.ChevronRight, null, Modifier.size(16.dp), tint = CD.w(.3f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProductLoading(failed: Boolean, onBack: () -> Unit) {
+    val chrome = LocalChrome.current
+    if (failed) Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+        EmptyCard("We couldn’t find that product.", "It may have been renamed or removed.", "Go back", onAction = onBack)
+    } else Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = chrome.top + 8.dp)) {
+        Bone(Modifier.fillMaxWidth().aspectRatio(1f), 24.dp)
+        Bone(Modifier.padding(top = 20.dp).width(90.dp).height(12.dp))
+        Bone(Modifier.padding(top = 12.dp).fillMaxWidth(.8f).height(30.dp))
+        Bone(Modifier.padding(top = 16.dp).width(70.dp).height(30.dp))
+        Bone(Modifier.padding(top = 20.dp).fillMaxWidth().height(60.dp))
+    }
+}
+
+internal fun openLink(context: Context, uri: Uri): Boolean = try {
+    context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+}

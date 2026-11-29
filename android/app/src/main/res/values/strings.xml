@@ -3,4 +3,5 @@
     <string name="app_name">Creative Dimensions</string>
     <string name="shop_shortcut">Shop</string>
     <string name="cart_shortcut">Cart</string>
+    <string name="quote_shortcut">Custom order</string>
 </resources>

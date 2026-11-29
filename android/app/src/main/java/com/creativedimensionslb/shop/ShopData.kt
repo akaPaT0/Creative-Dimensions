@@ -102,6 +102,12 @@ internal class ShopData(context: Context) {
         }.take(MAX_CART_LINES)
     }.getOrDefault(emptyList())
 
+    fun likes(): Set<String> = cart.getStringSet("likes", emptySet()).orEmpty().toSet()
+
+    fun saveLikes(ids: Set<String>) {
+        cart.edit().putStringSet("likes", ids.take(500).toSet()).apply()
+    }
+
     fun saveCart(lines: List<CartLine>) {
         val json = JSONArray()
         lines.forEach { line ->
