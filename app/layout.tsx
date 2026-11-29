@@ -1,3 +1,4 @@
+import { serializeJsonLd } from "@/app/lib/security/json-ld";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -81,7 +82,7 @@ export default function RootLayout({
         <SupabaseAuthProvider>
           <script
             type="application/ld+json"
-            dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+            dangerouslySetInnerHTML={{ __html: serializeJsonLd(organizationJsonLd) }}
           />
           {children}
           {modal}

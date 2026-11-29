@@ -1,3 +1,4 @@
+import { serializeJsonLd } from "@/app/lib/security/json-ld";
 import Navbar from "../components/Navbar";
 import { getProductPath } from "@/app/lib/product-url";
 import Background from "../components/Background";
@@ -175,7 +176,7 @@ export default async function TempHomePage() {
     <main className="min-h-screen relative text-white selection:bg-[#FF8B64]/30 selection:text-[#FF8B64]">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(homeJsonLd) }}
       />
       <Background />
       <Navbar />

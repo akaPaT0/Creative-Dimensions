@@ -1,3 +1,4 @@
+import { serializeJsonLd } from "@/app/lib/security/json-ld";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import Navbar from "../components/Navbar";
@@ -115,7 +116,7 @@ export default async function CategoryPage({
       {collectionJsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(collectionJsonLd) }}
         />
       )}
 
