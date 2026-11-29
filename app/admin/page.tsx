@@ -7,7 +7,7 @@ import AdminInsights from "./AdminInsights";
 import AdminPromoCodes from "./AdminPromoCodes";
 import AdminOrders from "./AdminOrders";
 import AdminReviews from "./AdminReviews";
-import { getSupabaseUserFromCookies } from "@/app/lib/supabase/auth-server";
+import { getSupabaseUserFromCookies, isShopAdmin } from "@/app/lib/supabase/auth-server";
 
 type TabKey = Exclude<AdminSection, "filaments">;
 
@@ -32,11 +32,10 @@ export default async function AdminPage({
 }) {
   const auth = await getSupabaseUserFromCookies();
   if ("response" in auth) redirect("/sign-in");
-  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const userEmail = auth.email;
   const sp = await searchParams;
 
-  if (!adminEmail || userEmail !== adminEmail) {
+  if (!isShopAdmin(auth.user)) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#0D0D0D] px-6 text-center text-white">
         <div>

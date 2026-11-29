@@ -92,34 +92,11 @@ export async function GET(req: Request) {
     // Get unique user IDs from the orders
     const userIds = [...new Set(allOrders.map((o) => String(o.user_id)))].filter(Boolean);
 
-    // Batch-fetch user metadata from Supabase Auth
     const userMap = new Map<string, { fullName: string; email: string }>();
-    if (userIds.length > 0) {
-      // Supabase Auth Admin listUsers paginates at 1000; fetch pages until done
-      let page = 1;
-      let done = false;
-      while (!done) {
-        const { data: usersPage, error: usersError } = await supabaseAdmin.auth.admin.listUsers({
-          page,
-          perPage: 1000,
-        });
-        if (usersError) throw usersError;
-        const users = usersPage.users ?? [];
-        for (const u of users) {
-          if (!userIds.includes(u.id)) continue;
-          const fullName =
-            [u.user_metadata?.first_name, u.user_metadata?.last_name]
-              .filter((x) => typeof x === "string" && x.trim())
-              .join(" ") ||
-            (typeof u.user_metadata?.name === "string" ? u.user_metadata.name : "") ||
-            u.email?.split("@")[0] ||
-            "Unnamed user";
-          userMap.set(u.id, { fullName, email: u.email || "" });
-        }
-        // Stop when we've seen fewer than a full page (last page)
-        done = users.length < 1000;
-        page++;
-      }
+    if (userIds.length) {
+      const { data: customers, error } = await supabaseAdmin.rpc("cd_shop_customer_directory", { p_ids: userIds });
+      if (error) throw error;
+      for (const user of customers ?? []) userMap.set(user.id, { fullName: user.full_name, email: user.email });
     }
 
     const rows: AdminOrderRow[] = allOrders.map((o) => {

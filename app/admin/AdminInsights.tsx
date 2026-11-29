@@ -8,8 +8,6 @@ import { ChevronRight, RefreshCw, Search } from "lucide-react";
 type Metrics = {
   totalUsers: number;
   activeLast7d: number;
-  totalSessions: number;
-  yourSessions: number;
 };
 
 type AdminUserRow = {
@@ -78,10 +76,8 @@ export default function AdminInsights() {
     <div className="space-y-4">
       <StatStrip
         items={[
-          { label: "Accounts", value: loading || !metrics ? "–" : metrics.totalUsers },
-          { label: "Active this week", value: loading || !metrics ? "–" : metrics.activeLast7d, accent: true },
-          { label: "Sessions", value: loading || !metrics ? "–" : metrics.totalSessions },
-          { label: "Your sessions", value: loading || !metrics ? "–" : metrics.yourSessions },
+          { label: "Customers with orders", value: loading || !metrics ? "–" : metrics.totalUsers },
+          { label: "Ordered this week", value: loading || !metrics ? "–" : metrics.activeLast7d, accent: true },
         ]}
       />
 
