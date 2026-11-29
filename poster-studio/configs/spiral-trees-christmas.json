@@ -47,7 +47,8 @@
     "elevation_deg": 9,
     "orbit_deg": -12,
     "fstop": 4.0,
-    "fill": 0.74
+    "fill": 0.62,
+    "shift_y": 0.075
   },
   "overlay": {
     "product": "CH012",
@@ -59,5 +60,11 @@
     ],
     "seconds": 8,
     "motion": "push_orbit"
+  },
+  "look": {
+    "bloom": 0.1,
+    "halation": 0.12,
+    "exposure": -0.25,
+    "vignette": 0.4
   }
 }

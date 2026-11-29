@@ -23,6 +23,8 @@ CHRISTMAS = [
     "font:Ubuntu-Bold",
     "font:Ubuntu-Medium",
     "font:Ubuntu-Regular",
+    "gfont:Cormorant Garamond:600",
+    "gfont:Cormorant Garamond:600i",
 ]
 
 
@@ -49,6 +51,18 @@ FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ufl/ubuntu/{}.tt
 def fetch(spec, hdri_res="4k", model_res="1k", tex_res="2k"):
     """spec = 'hdri:<id>' | 'model:<id>' | 'texture:<id>' | 'font:<Ubuntu-Bold>'. Returns the local path(s)."""
     kind, asset = spec.split(":", 1)
+    if kind == "gfont":  # "gfont:Cormorant Garamond:600i" -> static TTF from the Google Fonts CSS API (OFL)
+        family, style = asset.rsplit(":", 1)
+        italic = style.endswith("i")
+        wght = style.rstrip("i")
+        out = os.path.join(os.path.dirname(ROOT), "fonts", f"{family.replace(' ', '')}-{style}.ttf")
+        if os.path.isfile(out):
+            return out
+        css = _get("https://fonts.googleapis.com/css2?family=" + family.replace(" ", "+")
+                   + f":ital,wght@{1 if italic else 0},{wght}").decode()
+        import re
+        url = re.search(r"url\((https://[^)]+\.ttf)\)", css).group(1)
+        return _save(url, out)
     if kind == "font":
         return _save(FONT_URL.format(asset), os.path.join(os.path.dirname(ROOT), "fonts", asset + ".ttf"))
     files = json.loads(_get(API + asset))
@@ -76,6 +90,8 @@ def local_path(spec, hdri_res="4k", model_res="1k", tex_res="2k"):
     """Path if already downloaded, else download it now."""
     kind, asset = spec.split(":", 1)
     folder = os.path.join(ROOT, asset)
+    if kind == "gfont":
+        return fetch(spec)
     if kind == "font":
         p = os.path.join(os.path.dirname(ROOT), "fonts", asset + ".ttf")
         if os.path.isfile(p):

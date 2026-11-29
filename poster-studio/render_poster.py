@@ -114,6 +114,10 @@ def parse_args():
     p.add_argument("--formats", default="")
     p.add_argument("--video", action="store_true", help="render an animated MP4 instead of stills")
     p.add_argument("--frames", type=int, default=0, help="limit the number of video frames (for quick tests)")
+    p.add_argument("--samples", type=int, default=0, help="override render samples (quick tests)")
+    p.add_argument("--percent", type=int, default=0, help="override resolution percentage (quick tests)")
+    p.add_argument("--overlay-only", action="store_true",
+                   help="re-apply the text to the last render (still or video frames) without rendering again")
     return p.parse_args(argv)
 
 
@@ -449,6 +453,18 @@ def area_light(name, size, energy, color, loc, target, spread_deg=None):
     return ob
 
 
+def link_studio_lights(products):
+    """Light linking: the studio softboxes light only the products, like flagging them off the
+    set in a real studio. The table and props keep the room light, so the foreground stays dark
+    and rich instead of washing out near the camera."""
+    col = bpy.data.collections.new("Products (lit by softboxes)")
+    for o in products:
+        col.objects.link(o)
+    for ob in bpy.context.scene.objects:
+        if ob.type == "LIGHT" and ob.data.type == "AREA":
+            ob.light_linking.receiver_collection = col
+
+
 def make_lights(cfg, h, center):
     """Softbox studio scaled to the product: energies follow distance squared."""
     L = cfg["lighting"]
@@ -461,7 +477,7 @@ def make_lights(cfg, h, center):
     d = h * 2.8  # close softboxes: light falls off across the floor like a real studio
     base = BASE_W_PER_M2 * (d ** 2)  # keeps exposure constant whatever the product size
     if preset == "christmas":  # the room HDRI is the ambient light; softboxes shape the product
-        area_light("Key", h * 2.2, base * 0.38 * I, "#ffe9d2", pos(-45, 45, d), center)
+        area_light("Key", h * 1.6, base * 0.3 * I, "#ffe9d2", pos(-40, 52, d * 0.8), center)  # closer, higher: light falls off before the foreground table
         area_light("Fill", h * 3.5, base * 0.08 * I, "#dfe8ff", pos(60, 12, d), center)
         area_light("Rim L", h * 1.2, base * 0.5 * I, L["rim_color"], pos(-150, 28, d * 0.9), center, 60)
         area_light("Rim R", h * 1.2, base * 0.35 * I, L["rim_color"], pos(150, 28, d * 0.9), center, 60)
@@ -688,8 +704,13 @@ def main():
         if fmt not in FORMATS:
             raise SystemExit(f"Unknown format {fmt}; use one of {list(FORMATS)}")
         t0 = time.time()
-        s, cam = build_scene(cfg, cfg_dir, models, fmt, args.preview)
         tag = f"{cfg['name']}_{fmt}" + ("_preview" if args.preview else "")
+        if args.overlay_only:
+            reapply_overlay(cfg, cfg_dir, out_dir, tag, fmt, args.video)
+            continue
+        s, cam = build_scene(cfg, cfg_dir, models, fmt, args.preview)
+        if args.percent:
+            s.render.resolution_percentage = args.percent
         if cfg["save_blend"] and not args.preview:
             bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, tag + ".blend"))
         if args.video:
@@ -697,6 +718,20 @@ def main():
         else:
             render_still(s, cfg, cfg_dir, out_dir, tag, fmt)
         log(f"{fmt} done in {time.time() - t0:.0f}s")
+
+
+def reapply_overlay(cfg, cfg_dir, out_dir, tag, fmt, video):
+    if video:
+        frames_dir = os.path.join(out_dir, tag + "_frames")
+        frames = sorted(os.path.join(frames_dir, f) for f in os.listdir(frames_dir) if f.startswith("frame_"))
+        src, out = frames, os.path.join(out_dir, tag + ".mp4")
+    else:
+        src, out = [os.path.join(out_dir, tag + "_clean.png")], os.path.join(out_dir, tag + ".png")
+    im = bpy.data.images.load(src[0])
+    size = tuple(im.size)
+    bpy.data.images.remove(im)
+    overlay.compose(src, out, cfg, fmt, size, cfg_dir, fps=cfg["video"]["fps"], audio=cfg["video"]["audio"])
+    log("overlay re-applied:", out)
 
 
 def build_scene(cfg, cfg_dir, models, fmt, preview):
@@ -733,8 +768,11 @@ def build_scene(cfg, cfg_dir, models, fmt, preview):
         make_sweep(s, cfg, size)
     center = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z + (hi.z - lo.z) * 0.5)
     make_lights(cfg, size, center)
+    if christmas:
+        link_studio_lights(all_objs)
     cam = make_camera(s, cfg, lo, hi, fmt)
     if christmas:
+        christmas_scene.add_flag(cam)
         christmas_scene.add_snow(cfg, cam)
     return s, cam
 
@@ -786,6 +824,8 @@ def render_video(s, cam, cfg, cfg_dir, out_dir, tag, fmt, args):
     s.render.fps = fps
     if not args.preview:
         s.cycles.samples = V["samples"]
+    if args.samples:
+        s.cycles.samples = args.samples
     s.render.use_motion_blur = V["motion_blur"]
     s.render.motion_blur_shutter = 0.5
     animate_camera(cam, V, n)

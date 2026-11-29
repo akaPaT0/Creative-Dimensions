@@ -1,16 +1,22 @@
 """
-Text and logo overlays for Poster Studio, built with Blender's Video Sequencer so it runs
-inside Blender with nothing else to install. Produces finished stills (PNG) and videos (MP4).
+Editorial overlay for Poster Studio: typography laid over the render like a printed holiday
+catalogue page, built with Blender's Video Sequencer (stills -> PNG, animation -> MP4).
 
-Layout follows the Creative Dimensions Christmas posters: brand line on top, then at the
-bottom an eyebrow, the product name, a short line, a coral price pill, a coral
-"Shop now" pill and the Instagram handle, over a soft dark gradient for legibility.
-The 9:16 story layout keeps clear of TikTok/Reels buttons and captions.
+Design
+  - One headline, centred in the dark space above the product, in a display serif
+    (Cormorant Garamond): an upright first line and an italic second line.
+  - A small letter-spaced kicker above it between two short hairlines, and a quiet
+    detail line (colours) under it.
+  - A footer like a catalogue page: one hairline across, then price (serif italic),
+    brand (spaced capitals) and the call to action, on a shared baseline.
+  - Cream type, no boxes or pills; only soft edge shading so it reads on any render.
+  - Video: type fades up gently in order and the hairlines draw outwards from the centre.
 """
 import glob
 import json
 import os
 
+import blf
 import bpy
 import numpy as np
 
@@ -18,21 +24,21 @@ import fetch_assets
 
 OVERLAY_DEFAULTS = {
     "enabled": True,
-    "product": "",  # catalogue SKU such as "CH012": fills title, price and colours from catalog/*.json
-    "brand": "CREATIVE DIMENSIONS",
-    "tag": "CHRISTMAS '26",
-    "eyebrow": "NEW · CHRISTMAS COLLECTION",
-    "title": "",
-    "subtitle": "",
-    "price": "",
-    "cta": "Shop now · link in bio",
-    "handle": "@creativedimensions.lb",
-    "logo": "../app/icon.png",
-    "accent": "#ff8b64",
-    "gradient": 0.8,  # darkness of the bottom fade behind the text
+    "product": "",  # catalogue SKU (e.g. "CH012") fills the headline, price and colours
+    "kicker": "Christmas 2026",
+    "headline": [],  # two lines, e.g. ["Spiral", "Christmas Trees"]; default splits the product name
+    "detail": "",  # e.g. "Green · Red · White"; default lists the product's colours
+    "price": "",  # e.g. "$8"
+    "price_note": "each",
+    "brand": "Creative Dimensions",
+    "cta": "Order · link in bio",
+    "ink": "#f3e9da",  # cream type
+    "accent": "#ff8b64",  # used sparingly: the kicker hairlines
+    "shade": 0.55,  # strength of the soft top/bottom shading behind the type
 }
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+HAIR = " "
 
 
 def _rgba(h, a=1.0):
@@ -41,49 +47,52 @@ def _rgba(h, a=1.0):
 
 
 def fill_from_catalogue(ov):
-    """Product name, price and colour names from the shop catalogue, unless set by hand."""
-    if not ov["product"]:
-        return ov
-    for path in glob.glob(os.path.join(HERE, "..", "catalog", "*.json")):
-        try:
-            data = json.load(open(path, encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        for p in data.get("products", []) if isinstance(data, dict) else []:
-            if p.get("SKU") == ov["product"]:
-                ov = dict(ov)
-                ov["title"] = ov["title"] or p["Name"]
-                ov["price"] = ov["price"] or f"${p['priceUSD']:g}"
-                labels = [v.get("label") for v in p.get("variants", []) if v.get("label")]
-                if not ov["subtitle"] and len(labels) > 1:
-                    ov["subtitle"] = " · ".join(labels)
-                return ov
-    print("[poster-studio] product", ov["product"], "not found in catalog/*.json")
+    ov = dict(ov)
+    name = price = colours = None
+    if ov["product"]:
+        for path in glob.glob(os.path.join(HERE, "..", "catalog", "*.json")):
+            try:
+                data = json.load(open(path, encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            for p in data.get("products", []) if isinstance(data, dict) else []:
+                if p.get("SKU") == ov["product"]:
+                    name, price = p["Name"], f"${p['priceUSD']:g}"
+                    labels = [v.get("label") for v in p.get("variants", []) if v.get("label")]
+                    colours = " · ".join(labels) if len(labels) > 1 else None
+        if name is None:
+            print("[poster-studio] product", ov["product"], "not found in catalog/*.json")
+    if not ov["headline"] and name:
+        first, _, rest = name.partition(" ")
+        ov["headline"] = [first, rest] if rest else [name]
+    ov["price"] = ov["price"] or price or ""
+    ov["detail"] = ov["detail"] or colours or ""
     return ov
 
 
 def _layout(fmt):
-    """Normalised positions (x, y from bottom-left) per format."""
+    """Normalised positions (y measured from the bottom). Story keeps clear of TikTok/Reels UI."""
     if fmt == "story":
-        return dict(margin=0.065, right=0.85, top=0.875, eyebrow=0.405, title=0.392, subtitle=0.318,
-                    price=0.282, price_x=0.065, price_anchor=("LEFT", "TOP"), cta=0.205, cta_anchor="TOP",
-                    handle=None, fade_from=0.55, scale=1.12)
-    return dict(margin=0.065, right=0.935, top=0.955, eyebrow=0.265, title=0.255, subtitle=0.158,
-                price=0.205, price_x=0.935, price_anchor=("RIGHT", "CENTER"), cta=0.06, cta_anchor="BOTTOM",
-                handle=0.06, fade_from=0.47, scale=1.0)
+        return dict(kicker=0.87, h1=0.85, h1_size=176, h2_size=124, footer_rule=0.255, footer=0.218,
+                    side=0.085, side_r=0.83, shade_top=0.30, shade_bottom=0.42)
+    if fmt == "square":
+        return dict(kicker=0.93, h1=0.91, h1_size=132, h2_size=94, footer_rule=0.098, footer=0.048,
+                    side=0.075, side_r=0.925, shade_top=0.34, shade_bottom=0.2)
+    return dict(kicker=0.935, h1=0.915, h1_size=150, h2_size=104, footer_rule=0.088, footer=0.042,
+                side=0.075, side_r=0.925, shade_top=0.36, shade_bottom=0.18)
 
 
-def _gradient_png(w, h, fade_from, strength, out):
-    """Bottom (and slight top) dark fade so white text stays readable on any render."""
-    y = np.linspace(1, 0, h, dtype=np.float32)[:, None]  # 1 at top row, 0 at bottom
-    bottom = np.clip((fade_from - y) / fade_from, 0, 1) ** 1.6 * strength
-    top = np.clip((y - 0.9) / 0.1, 0, 1) ** 1.5 * strength * 0.55
-    a = np.maximum(bottom, top) * np.ones((1, w), np.float32)
+def _shade_png(w, h, top, bottom, strength, out):
+    """Very soft darkening at the top and bottom edges (like a vignetted print), not a UI gradient."""
+    y = np.linspace(1, 0, h, dtype=np.float32)[:, None]  # 1 = top row
+    a_top = np.clip((y - (1 - top)) / top, 0, 1) ** 2.2 * strength
+    a_bot = np.clip((bottom - y) / bottom, 0, 1) ** 2.2 * strength * 0.85
+    a = np.maximum(a_top, a_bot) * np.ones((1, w), np.float32)
     px = np.zeros((h, w, 4), np.float32)
-    px[..., 0:3] = 0.03
+    px[..., 0], px[..., 1], px[..., 2] = 0.035, 0.022, 0.015  # warm black, not grey
     px[..., 3] = a
-    img = bpy.data.images.new("overlay gradient", w, h, alpha=True)
-    img.pixels.foreach_set(px[::-1].ravel())  # Blender rows start at the bottom
+    img = bpy.data.images.new("overlay shade", w, h, alpha=True)
+    img.pixels.foreach_set(px[::-1].ravel())
     img.filepath_raw = out
     img.file_format = "PNG"
     img.save()
@@ -92,118 +101,160 @@ def _gradient_png(w, h, fade_from, strength, out):
 
 
 def compose(frames, out_path, cfg, fmt, size, cfg_dir, fps=30, audio=""):
-    """Put the overlay on one image (still) or a frame sequence (video) and write the result."""
+    """Lay the overlay over one image (still) or a frame sequence (video) and write it out."""
     ov = fill_from_catalogue(dict(OVERLAY_DEFAULTS, **cfg.get("overlay", {})))
     w, h = size
     video = len(frames) > 1 or out_path.lower().endswith(".mp4")
     L = _layout(fmt)
-    k = w / 1080 * L["scale"]
-    fonts = {n: bpy.data.fonts.load(fetch_assets.local_path("font:Ubuntu-" + n), check_existing=True)
-             for n in ("Bold", "Medium", "Regular")}
+    k = w / 1080
+    font = {
+        "serif": fetch_assets.local_path("gfont:Cormorant Garamond:600"),
+        "serif_i": fetch_assets.local_path("gfont:Cormorant Garamond:600i"),
+        "sans": fetch_assets.local_path("font:Ubuntu-Medium"),
+    }
+    font_path = dict(font)
+    font = {kk: bpy.data.fonts.load(v, check_existing=True) for kk, v in font.items()}
+    blf_id = {}
 
     sc = bpy.data.scenes.new("Compose")
     r = sc.render
     r.resolution_x, r.resolution_y, r.resolution_percentage = w, h, 100
     r.fps = fps
-    sc.view_settings.view_transform = "Standard"  # images are already graded: pass them through
+    sc.view_settings.view_transform = "Standard"  # the render is already graded: pass it through
     sc.view_settings.look = "None"
     sc.display_settings.display_device = "sRGB"
     sc.sequencer_colorspace_settings.name = "sRGB"
-    sc.frame_start, sc.frame_end = 1, len(frames)
-    ed = sc.sequence_editor_create()
-    S = ed.strips
     n = len(frames)
+    sc.frame_start, sc.frame_end = 1, n
+    S = sc.sequence_editor_create().strips
 
     base = S.new_image(name="render", filepath=frames[0], channel=1, frame_start=1, fit_method="FIT")
     for f in frames[1:]:
         base.elements.append(os.path.basename(f))
     base.frame_final_duration = n
 
-    grad = None
-    items = []
-    ch = [3]
+    ch = [2]
+    anim = []  # (strip, appear_seconds, kind)
+    shade = None
     if ov["enabled"]:
-        grad = _gradient_png(w, h, L["fade_from"], ov["gradient"], os.path.splitext(out_path)[0] + "_gradient.png")
-        g = S.new_image(name="gradient", filepath=grad, channel=2, frame_start=1, fit_method="FIT")
+        shade = _shade_png(w, h, L["shade_top"], L["shade_bottom"], ov["shade"],
+                           os.path.splitext(out_path)[0] + "_shade.png")
+        g = S.new_image(name="shade", filepath=shade, channel=ch[0], frame_start=1, fit_method="FIT")
+        ch[0] += 1
         g.frame_final_duration = n
         g.blend_type = "ALPHA_OVER"
 
+        ink = _rgba(ov["ink"])
+        ink_soft = _rgba(ov["ink"], 0.78)
 
-        def text(name, body, x, y, size, font, color, anchor=("LEFT", "BOTTOM"), box=None, shadow=True, appear=0.0):
+        def text(body, x, y, size, f, color, ax="CENTER", ay="TOP", appear=0.0, shadow=0.35):
             if not body:
                 return None
-            t = S.new_effect(name=name, type="TEXT", channel=ch[0], frame_start=1, length=n)
+            t = S.new_effect(name=body[:20], type="TEXT", channel=ch[0], frame_start=1, length=n)
             ch[0] += 1
-            t.text = body
-            t.font = fonts[font]
-            t.font_size = size * k
-            t.color = color
+            t.text, t.font, t.font_size, t.color = body, font[f], size * k, color
             t.location = (x, y)
-            t.anchor_x, t.anchor_y = anchor
-            t.alignment_x = anchor[0] if anchor[0] != "CENTER" else "CENTER"
-            t.wrap_width = 0.9
+            t.anchor_x, t.anchor_y = ax, ay
+            t.alignment_x = ax
+            t.wrap_width = 1.0
             t.blend_type = "ALPHA_OVER"
-            if box:
-                t.use_box = True
-                t.box_color = box
-                t.box_margin = 0.014
-                t.box_roundness = 1.0
-            if shadow and not box:
+            if shadow:  # soft contact shadow so the type sits in the photo rather than on top of it
                 t.use_shadow = True
-                t.shadow_color = (0, 0, 0, 0.55)
-                t.shadow_blur = 0.35
-                t.shadow_offset = 0.04
-            items.append((t, appear))
+                t.shadow_color = (0.02, 0.01, 0.0, shadow)
+                t.shadow_blur = 0.8
+                t.shadow_offset = 0.02
+                t.shadow_angle = 1.4
+            anim.append((t, appear, "text"))
             return t
 
-        acc, ink, white, soft = _rgba(ov["accent"]), _rgba("#0d0d0d"), _rgba("#ffffff"), _rgba("#ebe4db")
-        m, right = L["margin"], L["right"]
-
-        # Logo + brand line on top
-        logo_w = 0
-        lp = ov["logo"] if os.path.isabs(ov["logo"]) else os.path.normpath(os.path.join(HERE, ov["logo"]))
-        if ov["logo"] and os.path.isfile(lp):
-            logo_px = 62 * k
-            lg = S.new_image(name="logo", filepath=lp, channel=ch[0], frame_start=1, fit_method="ORIGINAL")
+        def rule(x0, x1, y, alpha, appear, color=None):
+            """Hairline made from a colour strip scaled down to one or two pixels."""
+            c = S.new_effect(name="rule", type="COLOR", channel=ch[0], frame_start=1, length=n)
             ch[0] += 1
-            lg.frame_final_duration = n
-            lg.blend_type = "ALPHA_OVER"
-            src_w = lg.elements[0].orig_width or 256
-            sc_ = logo_px / src_w
-            lg.transform.scale_x = lg.transform.scale_y = sc_
-            lg.transform.offset_x = (m * w + logo_px / 2) - w / 2
-            lg.transform.offset_y = (L["top"] * h - logo_px * 0.38) - h / 2
-            items.append((lg, 0.15))
-            logo_w = (logo_px + 14 * k) / w
-        text("brand", ov["brand"], m + logo_w, L["top"], 27, "Bold", acc, ("LEFT", "TOP"), appear=0.15)
-        text("tag", ov["tag"], right, L["top"], 25, "Medium", soft, ("RIGHT", "TOP"), appear=0.25)
+            c.color = (color or ink)[:3]
+            c.blend_type = "ALPHA_OVER"
+            c.blend_alpha = alpha
+            c.transform.scale_x = x1 - x0
+            c.transform.scale_y = max(1.2 * k, 1) / h
+            c.transform.offset_x = ((x0 + x1) / 2 - 0.5) * w
+            c.transform.offset_y = (y - 0.5) * h
+            anim.append((c, appear, "rule"))
+            return c
 
-        # Product block
-        title = ov["title"]
-        tsize = 86 if len(title) <= 16 else 72 if len(title) <= 22 else 60
-        text("eyebrow", ov["eyebrow"], m, L["eyebrow"], 28, "Bold", acc, ("LEFT", "BOTTOM"), appear=0.5)
-        text("title", title, m, L["title"], tsize, "Bold", white, ("LEFT", "TOP"), appear=0.7)
-        text("subtitle", ov["subtitle"], m, L["subtitle"], 34, "Regular", soft, ("LEFT", "TOP"), appear=0.9)
+        def spaced(body, x, y, size, f, color, align="CENTER", tracking=0.22, appear=0.0, shadow=0.25):
+            """Letter-spaced capitals: each letter is placed from measured advances (kerning kept)
+            plus tracking in ems, the way a layout app does it. Returns the label's width (0-1)."""
+            body = body.upper()
+            if f not in blf_id:
+                blf_id[f] = blf.load(font_path[f])
+            fid = blf_id[f]
+            px = size * k
+            blf.size(fid, px)
+            ref = blf.dimensions(fid, "I")[0]
+            pos = [blf.dimensions(fid, body[:i] + "I")[0] - ref for i in range(len(body) + 1)]
+            track = tracking * px
+            total = pos[-1] + track * (len(body) - 1)
+            x0 = x * w - {"CENTER": total / 2, "RIGHT": total, "LEFT": 0}[align]
+            for i, ch_ in enumerate(body):
+                if ch_ == " ":
+                    continue
+                text(ch_, (x0 + pos[i] + track * i) / w, y, size, f, color, "LEFT", "BOTTOM", appear, shadow)
+            return total / w
+
+        # Kicker between two short hairlines
+        ky = L["kicker"]
+        kw = spaced(ov["kicker"], 0.5, ky, 20, "sans", ink_soft, "CENTER", 0.3, appear=0.2)
+        acc = _rgba(ov["accent"], 1.0)
+        mid = ky + (20 * k * 0.36) / h  # hairlines sit at the capitals' mid-height
+        rule(0.5 - kw / 2 - 0.085, 0.5 - kw / 2 - 0.025, mid, 0.85, 0.2, acc)
+        rule(0.5 + kw / 2 + 0.025, 0.5 + kw / 2 + 0.085, mid, 0.85, 0.2, acc)
+
+        # Headline: upright line, then italic line tucked close beneath it
+        lines = (list(ov["headline"]) + ["", ""])[:2]
+        h1 = L["h1_size"] * (1.0 if len(lines[0]) <= 10 else 0.8)
+        h2 = L["h2_size"] * (1.0 if len(lines[1]) <= 16 else 0.82)
+        y1 = L["h1"] - 0.03
+        text(lines[0], 0.5, y1, h1, "serif", ink, "CENTER", "TOP", appear=0.55)
+        y2 = y1 - (h1 * k * 0.9) / h
+        text(lines[1], 0.5, y2, h2, "serif_i", ink, "CENTER", "TOP", appear=0.85)
+        y3 = y2 - (h2 * k * 1.08) / h
+        if ov["detail"]:
+            spaced(ov["detail"], 0.5, y3 - 0.03, 17, "sans", ink_soft, "CENTER", 0.28, appear=1.2)
+
+        # Footer: one hairline, then price / brand / call to action on a shared baseline
+        rule(L["side"], L["side_r"], L["footer_rule"], 0.45, 1.5)
+        fy = L["footer"]
         if ov["price"]:
-            text("price", f" {ov['price']} ", L["price_x"], L["price"], 62, "Bold", ink, L["price_anchor"], box=acc, appear=1.1)
-        text("cta", f" {ov['cta']} ", m, L["cta"], 33, "Bold", ink, ("LEFT", L["cta_anchor"]), box=acc, appear=1.35)
-        if L["handle"] is not None:
-            text("handle", ov["handle"], right, L["handle"], 29, "Medium", white, ("RIGHT", "BOTTOM"), appear=1.5)
+            text(ov["price"], L["side"], fy - 0.004, 46, "serif_i", ink, "LEFT", "BOTTOM", appear=1.8)
+            if ov["price_note"]:
+                fid = blf_id.setdefault("serif_i", blf.load(font_path["serif_i"]))
+                blf.size(fid, 46 * k)
+                pw = blf.dimensions(fid, ov["price"])[0] / w
+                spaced(ov["price_note"], L["side"] + pw + 0.016, fy + 0.002, 13, "sans", ink_soft, "LEFT", 0.3, appear=1.85)
+        spaced(ov["brand"], (L["side"] + L["side_r"]) / 2, fy + 0.002, 15, "sans", ink_soft, "CENTER", 0.3, appear=1.9)
+        spaced(ov["cta"], L["side_r"], fy + 0.002, 15, "sans", ink, "RIGHT", 0.22, appear=2.0)
 
-    if video:  # staggered fade + slide up
-        fade = max(1, int(fps * 0.45))
-        for strip, t0 in items:
+    if video and anim:  # gentle fade-up for type, hairlines draw outwards from their centre
+        dur = max(2, int(fps * 0.9))
+        for strip, t0, kind in anim:
             f0 = 1 + int(t0 * fps)
+            target = strip.blend_alpha if kind == "rule" else 1.0
             strip.blend_alpha = 0.0
             strip.keyframe_insert("blend_alpha", frame=f0)
-            strip.blend_alpha = 1.0
-            strip.keyframe_insert("blend_alpha", frame=f0 + fade)
-            if strip.type == "TEXT":
+            strip.blend_alpha = target
+            strip.keyframe_insert("blend_alpha", frame=f0 + dur)
+            if kind == "text":
                 x, y = strip.location
-                strip.location = (x, y - 0.018)
+                strip.location = (x, y - 0.008)
                 strip.keyframe_insert("location", frame=f0)
                 strip.location = (x, y)
-                strip.keyframe_insert("location", frame=f0 + fade)
+                strip.keyframe_insert("location", frame=f0 + dur)
+            else:
+                sx = strip.transform.scale_x
+                strip.transform.scale_x = 0.0001
+                strip.transform.keyframe_insert("scale_x", frame=f0)
+                strip.transform.scale_x = sx
+                strip.transform.keyframe_insert("scale_x", frame=f0 + int(dur * 1.4))
 
     if video:
         r.image_settings.media_type = "VIDEO"
@@ -217,9 +268,9 @@ def compose(frames, out_path, cfg, fmt, size, cfg_dir, fps=30, audio=""):
             ap = audio if os.path.isabs(audio) else os.path.join(cfg_dir, audio)
             snd = S.new_sound(name="music", filepath=ap, channel=ch[0], frame_start=1)
             snd.frame_final_duration = n
-            fade_n = int(fps * 0.8)  # fade the music out at the end
+            fade_n = int(fps * 0.8)
             snd.volume = 1.0
-            snd.keyframe_insert("volume", frame=n - fade_n)
+            snd.keyframe_insert("volume", frame=max(1, n - fade_n))
             snd.volume = 0.0
             snd.keyframe_insert("volume", frame=n)
             r.ffmpeg.audio_codec = "AAC"
@@ -236,7 +287,7 @@ def compose(frames, out_path, cfg, fmt, size, cfg_dir, fps=30, audio=""):
         sc.frame_set(1)
         r.filepath = out_path
         bpy.ops.render.render(write_still=True, scene=sc.name)
-    if grad:
-        os.remove(grad)
+    if shade:
+        os.remove(shade)
     bpy.data.scenes.remove(sc)
     return out_path

@@ -324,6 +324,21 @@ def build(cfg, cfg_dir, product_lo, product_hi):
         bokeh_lights(rng, sc["bokeh_lights"], fwd, right, (product_lo.z + product_hi.z) / 2)
 
 
+def add_flag(cam):
+    """Photographer's black flag behind the camera: the glossy table reflects it instead of the
+    bright room, which keeps the foreground rich and dark. The camera itself never sees it."""
+    m = cam.matrix_world
+    back = m.to_3x3() @ mathutils.Vector((0, 0, 1))  # behind the camera
+    me = bpy.data.meshes.new("Flag")
+    W, H = 6.0, 4.0
+    me.from_pydata([(-W / 2, -H / 2, 0), (W / 2, -H / 2, 0), (W / 2, H / 2, 0), (-W / 2, H / 2, 0)], [], [(0, 1, 2, 3)])
+    flag = _link(bpy.data.objects.new("Black flag", me))
+    flag.matrix_world = m @ mathutils.Matrix.Translation((0, 0.4, 0.6))
+    flag.data.materials.append(_mat("Black flag", "#050505", rough=1.0))
+    flag.visible_camera = False
+    flag.visible_shadow = False
+
+
 def add_snow(cfg, cam):
     """Falling snow spread through the camera's view, near and far, so it turns into soft flakes."""
     n = cfg["scene"]["snow"]
