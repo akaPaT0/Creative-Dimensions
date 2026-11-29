@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
-import { uploadPublicAsset } from "@/app/lib/supabase/storage";
-import { checkRateLimit, getClientIp, recordFailedAttempt } from "@/app/lib/security/rate-limiter";
+import { ATTACHMENT_LIFETIME_SECONDS, CUSTOMER_FILES_BUCKET, signCustomerFile, storeCustomerFile } from "@/app/lib/supabase/customer-files";
+import { supabaseAdmin } from "@/app/lib/supabase/admin";
+import { readBoundedBody } from "@/app/lib/security/request-body";
+import { enforceRateLimits, getClientIp } from "@/app/lib/security/rate-limiter";
 import { verifyTurnstileToken } from "@/app/lib/security/turnstile";
 
 export const runtime = "nodejs";
@@ -59,39 +61,25 @@ function contentMatches(kind: Kind, bytes: Uint8Array) {
 }
 
 export async function POST(req: Request) {
+  const storedPaths: string[] = [];
   try {
     const ip = getClientIp(req.headers);
-    const ipKey = `custom-request:ip:${ip}`;
-    const limit = checkRateLimit(ipKey);
-    if (!limit.allowed) {
-      const minutes = Math.ceil((limit.retryAfterSeconds || 300) / 60);
-      return json({ error: `Too many uploads. Please wait ${minutes} minute${minutes > 1 ? "s" : ""}` }, 429);
-    }
+    const limit = await enforceRateLimits(["attachment:requests", ip, 12, 600]);
+    if (limit) return limit;
 
-    const fd = await req.formData().catch(() => null);
+    const contentType = req.headers.get("content-type");
+    if (!contentType?.startsWith("multipart/form-data;")) return json({ error: "Invalid upload" }, 400);
+    const body = await readBoundedBody(req, MAX_FILE_BYTES + 64 * 1024);
+    if (!body) return json({ error: "Attachments must total 4 MB or less" }, 413);
+    const fd = await new Response(body, { headers: { "Content-Type": contentType } }).formData().catch(() => null);
     if (!fd) return json({ error: "Invalid upload" }, 400);
 
     const files = fd.getAll("files").filter((entry): entry is File => entry instanceof File && entry.size > 0);
     if (!files.length) return json({ urls: [] });
-    if (files.length > MAX_FILES) return json({ error: `Attach at most ${MAX_FILES} files` }, 400);
-
-    // Check every file before storing any of them.
-    const prepared: Array<{ name: string; bytes: Uint8Array; contentType: string }> = [];
-    for (const file of files) {
-      const ext = extensionOf(file.name);
-      const rule = ALLOWED[ext];
-      if (!rule) return json({ error: "Only PNG, JPG, WebP, STL, 3MF, OBJ or ZIP files are accepted" }, 400);
-      if (file.size > MAX_FILE_BYTES) return json({ error: "Each file must be 4 MB or smaller" }, 400);
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      if (!contentMatches(rule.kind, bytes)) {
-        return json({ error: `"${file.name.slice(0, 60)}" doesn't look like a real .${ext} file` }, 400);
-      }
-      prepared.push({
-        name: `${randomBytes(4).toString("hex")}.${ext}`,
-        bytes,
-        contentType: rule.contentType,
-      });
+    if (files.reduce((sum, file) => sum + file.size, 0) > MAX_FILE_BYTES) {
+      return json({ error: "Attachments must total 4 MB or less" }, 413);
     }
+    if (files.length > MAX_FILES) return json({ error: `Attach at most ${MAX_FILES} files` }, 400);
 
     // Bot check, same rule as the review form: always required on the live site.
     const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
@@ -106,24 +94,43 @@ export async function POST(req: Request) {
       if (!check.success) return json({ error: check.error || "Security check failed" }, 403);
     }
 
-    recordFailedAttempt(ipKey);
-
-    const origin = new URL(req.url).origin;
-    const urls: string[] = [];
-    for (const file of prepared) {
-      await uploadPublicAsset({
-        path: `${CUSTOM_REQUEST_FOLDER}/${file.name}`,
-        bytes: file.bytes,
-        contentType: file.contentType,
-        upsert: false,
+    // Check every file before storing any of them.
+    const prepared: Array<{ name: string; bytes: Uint8Array; contentType: string }> = [];
+    for (const file of files) {
+      const ext = extensionOf(file.name);
+      const rule = ALLOWED[ext];
+      if (!rule) return json({ error: "Only PNG, JPG, WebP, STL, 3MF, OBJ or ZIP files are accepted" }, 400);
+      if (file.size > MAX_FILE_BYTES) return json({ error: "Each file must be 4 MB or smaller" }, 400);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (!contentMatches(rule.kind, bytes)) {
+        return json({ error: `"${file.name.slice(0, 60)}" doesn't look like a real .${ext} file` }, 400);
+      }
+      prepared.push({
+        name: `${randomBytes(24).toString("hex")}.${ext}`,
+        bytes,
+        contentType: rule.contentType,
       });
-      // Short link on our own domain; /f/[name] forwards to the stored file.
-      urls.push(`${origin}/f/${file.name}`);
     }
 
-    return json({ urls });
-  } catch (error) {
-    console.error("Custom request upload failed:", error);
+    const uploadLimit = await enforceRateLimits(["attachment:accepted", ip, 5, 1800]);
+    if (uploadLimit) return uploadLimit;
+
+    const urls: string[] = [];
+    for (const file of prepared) {
+      const path = CUSTOM_REQUEST_FOLDER + "/" + file.name;
+      await storeCustomerFile(path, file.bytes, file.contentType);
+      storedPaths.push(path);
+      const url = await signCustomerFile(path, ATTACHMENT_LIFETIME_SECONDS, true);
+      if (!url) throw new Error("Attachment signing failed");
+      urls.push(url);
+    }
+
+    return NextResponse.json({ urls }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch {
+    if (storedPaths.length) {
+      await supabaseAdmin.storage.from(CUSTOMER_FILES_BUCKET).remove(storedPaths).catch(() => {});
+    }
+    console.error("Custom request upload failed");
     return json({ error: "Upload failed" }, 500);
   }
 }

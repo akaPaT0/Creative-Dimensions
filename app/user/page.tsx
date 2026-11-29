@@ -345,7 +345,6 @@ function AccountPanel() {
     try {
       const fd = new FormData();
       fd.set("file", new File([blob], blob.type === "image/webp" ? "avatar.webp" : "avatar.jpg", { type: blob.type }));
-      if (avatarUrl) fd.set("previous", avatarUrl);
       const res = await authFetch("/api/profile/avatar", { method: "POST", body: fd });
       const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!res.ok || !data.url) {
