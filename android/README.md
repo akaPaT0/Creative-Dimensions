@@ -1,31 +1,15 @@
 # Creative Dimensions for Android
 
-The first beta opens the production mobile storefront in the user's browser through a Trusted Web Activity. It preserves the website's UI, business logic, and accounts. On browsers that support the integration, the browser can reuse its own session, cart and other site data. The app never reads that data. Long-press the launcher icon for Shop, Cart, and Custom quote.
+The Android storefront renders its UI with Kotlin and Jetpack Compose. The launcher opens the app directly. The Home and Shop screens read the existing production catalog over HTTPS, with a local copy of the last successful response for offline browsing. The product screen supports photos, colours, priced options and name personalization. The app stores its cart on the device. Long-press the launcher icon for Shop and Cart.
 
-Use JDK 17 and Android SDK 36. From this folder, run `./gradlew :app:assembleDebug :app:lintDebug` (`gradlew.bat` on Windows). Android Studio can open this folder directly. For a Play submission, run `./gradlew :app:bundleRelease` and sign the bundle with the Play upload key outside the repository.
+## Build and verify
 
-## Full-screen verification
+Use JDK 17 and Android SDK 36. Open this directory in Android Studio, or run `./gradlew :app:assembleDebug :app:lintDebug` (`gradlew.bat` on Windows). The package is `com.creativedimensionslb.shop` and targets API 36.
 
-The canonical origin is `https://www.creativedimensionslb.com` and the app ID is `com.creativedimensionslb.shop`. Until the website serves its Digital Asset Links statement, the browser will show its toolbar. For Play-distributed builds, publish the Google Play **app signing certificate** SHA-256 fingerprint at `/.well-known/assetlinks.json` on that exact origin. For a separately signed owner APK, add that build's verified certificate fingerprint only while it needs full-screen access. Use the following format and replace the placeholder before deployment.
+For an owner update, sign the release APK with the existing owner beta key outside the repository so it installs over previous builds. For Play, prepare an Android App Bundle with `./gradlew :app:bundleRelease` and the Play upload key. A Play-signed build may require uninstalling the separately signed owner APK before installation.
 
-```json
-[
-  {
-    "relation": ["delegate_permission/common.handle_all_urls"],
-    "target": {
-      "namespace": "android_app",
-      "package_name": "com.creativedimensionslb.shop",
-      "sha256_cert_fingerprints": ["REPLACE_WITH_VERIFIED_CERTIFICATE_FINGERPRINT"]
-    }
-  }
-]
-```
+## Storefront parity
 
-Serve the file over HTTPS with a 200 response, `application/json`, and no redirect. Verify the signed build on Android. The owner APK and the Play build use different signing keys unless explicitly configured otherwise. Uninstall the owner APK before installing a Play build signed by a different key. The website's account and browser data are managed by the browser.
-
-## Closed-test acceptance
-
-- Check browsing, search, products, personalization, and cart persistence across launcher entry points and normal browser use.
-- On staging or with dedicated test accounts, check sign-in, logout, registration and recovery, delivery details, discount codes, order retry and history, and invoice access. Test with two accounts and a dropped connection on submission.
-- Check file selection and cancellation, attachment sharing, contact links, and invoice download/printing. Use synthetic customer details and approved test files.
-- Verify the shared backend hardening release and Play privacy, Data safety and account deletion requirements before distributing to external testers. Use internal testing first, then the owner's planned 14-person closed test. The first beta is browser-backed. New native screens can be added to the Android project as their shared API and session flows are ready.
+- Connect native sign-in, signup and recovery to the existing shop account on a test backend. Verify customer isolation, session storage and token refresh before enabling authenticated screens.
+- Implement the existing server-priced checkout and promo flows with idempotent order submission, then add order history, invoices, addresses, favourites, reviews, and native custom quote and upload workflows. Verify shared backend security hardening before sending customer data from the app.
+- Test the full shopping journey on real devices before distributing to the owner's 14-person Play closed test. The current owner build is for browsing and local cart testing. Account, checkout and custom requests have yet to be implemented in Android.

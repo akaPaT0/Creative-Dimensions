@@ -3,19 +3,13 @@
     <shortcut android:shortcutId="shop" android:shortcutShortLabel="@string/shop_shortcut">
         <intent
             android:action="com.creativedimensionslb.shop.OPEN_SHOP"
-            android:targetClass="com.creativedimensionslb.shop.StorefrontActivity"
+            android:targetClass="com.creativedimensionslb.shop.NativeShopActivity"
             android:targetPackage="com.creativedimensionslb.shop" />
     </shortcut>
     <shortcut android:shortcutId="cart" android:shortcutShortLabel="@string/cart_shortcut">
         <intent
             android:action="com.creativedimensionslb.shop.OPEN_CART"
-            android:targetClass="com.creativedimensionslb.shop.StorefrontActivity"
-            android:targetPackage="com.creativedimensionslb.shop" />
-    </shortcut>
-    <shortcut android:shortcutId="quote" android:shortcutShortLabel="@string/quote_shortcut">
-        <intent
-            android:action="com.creativedimensionslb.shop.OPEN_QUOTE"
-            android:targetClass="com.creativedimensionslb.shop.StorefrontActivity"
+            android:targetClass="com.creativedimensionslb.shop.NativeShopActivity"
             android:targetPackage="com.creativedimensionslb.shop" />
     </shortcut>
 </shortcuts>

@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <queries>
-        <intent>
-            <action android:name="android.support.customtabs.action.CustomTabsService" />
-        </intent>
-    </queries>
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="false"
@@ -14,9 +10,10 @@
         android:label="@string/app_name"
         android:theme="@style/ShopTheme"
         android:usesCleartextTraffic="false">
-        <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <activity
-            android:name=".StorefrontActivity"
+            android:name=".NativeShopActivity"
+            android:launchMode="singleTop"
+            android:taskAffinity="com.creativedimensionslb.shop.native"
             android:exported="true">
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <intent-filter>

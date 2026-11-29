@@ -1,9 +1,9 @@
 # Project state
 
-## Android owner beta (2026-11-29)
+## Native Android owner beta (2026-11-29)
 
-- `codex/android-beta` adds the `android/` app, package `com.creativedimensionslb.shop`, targeting API 36. The first build uses the existing mobile storefront through an Android browser session. Native launcher shortcuts open Shop, Cart, and Custom quote. Build and release instructions are in `android/README.md`.
-- The signed owner APK can be sideloaded. The canonical site has no Digital Asset Links statement yet, so Chrome displays its toolbar. Play setup and browser-based account, order, invoice and upload acceptance remain pending. The separate `codex/security-hardening` candidate has its own deployment gates.
+- Beta 0.2.0 replaces the browser launcher on `codex/android-beta` with native Kotlin and Compose screens for Home, catalog, product details and local cart. The signed owner build updates 0.1.0 in place. Package `com.creativedimensionslb.shop` targets API 36. See `android/README.md`.
+- Catalog data comes from the current production API. Native account, checkout, orders, invoices, custom requests and uploads remain pending. The separate `codex/security-hardening` candidate has its own deployment gates. No Play build has been submitted.
 
 ## Static catalog photos (2026-11-24)
 

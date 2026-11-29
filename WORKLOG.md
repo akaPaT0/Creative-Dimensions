@@ -1,5 +1,10 @@
 # Worklog
 
+## 2026-11-29 - Replace the browser launcher with native Android
+
+- Patrick tested 0.1.0 and requested the native experience originally intended. Beta 0.2.0 replaces the launch activity with `NativeShopActivity.kt`, `ShopScreen.kt`, and `ShopData.kt`. The native activity uses its own task so an open browser tab from 0.1.0 cannot become the launcher destination after upgrade.
+- Verified the release APK and bundle build, Android lint, signature, and in-place upgrade on API 36. The Android activity opened directly, loaded 67 products and site photos, filtered by search, required a personalization name, and added the personalized product with its correct subtotal. Native sign-in and commerce writes still need implementation and staging checks.
+
 ## 2026-11-29 - Build the first Android owner beta
 
 - Patrick asked for the existing mobile UI, accounts and shop functions in an Android app, with owner testing followed by a 14-person closed beta. Added `android/`, including the Gradle project, storefront activity, browser integration, launcher shortcuts and release instructions.

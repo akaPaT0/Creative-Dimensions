@@ -1,9 +1,9 @@
 # Decisions
 
-## 2026-11-29 - Reuse the mobile storefront for Android beta parity
+## 2026-11-29 - Render the Android storefront natively
 
-- Patrick asked for the full existing shop experience and account in the first Android beta. Use a Trusted Web Activity so the browser owns website sessions, storage, sign-in, uploads and navigation. Add Android features to `android/` as needed. Restrict launcher entry points to fixed HTTPS destinations on the canonical shop origin.
-- The owner APK has a separate local signing key. Verify the Play App Signing certificate before publishing any website association. Use the browser toolbar fallback until the association is served and verified. Keep the security hardening and Android release independently testable.
+- Patrick rejected the Trusted Web Activity after testing 0.1.0. Use Jetpack Compose for customer-facing UI and existing shop APIs for shared data and business rules. The native cart stays on-device until authenticated checkout is built.
+- Keep the package ID and owner signing key across owner updates. Implement and verify authenticated flows against a test backend, then coordinate with the shared backend hardening release before expanding the beta.
 
 ## 2026-11-24 - Serve the existing catalog's resized photos as static files
 
