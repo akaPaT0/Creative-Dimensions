@@ -44,6 +44,38 @@ for file in supabase-orders-schema.sql supabase-commerce-schema.sql supabase-sec
 done
 
 query -c 'grant select, insert, update, delete on public.orders to service_role; grant select on public.orders to authenticated'
+
+# The deployment at 8a12afc allocates numbers with the old RPC and inserts an
+# explicit JSON column list. Its writes must coexist with the additive schema.
+query <<'SQL'
+begin;
+set local role service_role;
+with numbers as (select public.cd_next_document_numbers() as value)
+insert into public.orders (
+  id, order_number, user_id, status, created_at, shipping_usd, subtotal_usd,
+  discount_usd, total_usd, promo_code, invoice, tracking_history, address, items
+)
+select 'legacy-rollback-order', value->>'orderNumber', '00000000-0000-0000-0000-000000000001',
+  'pending', now(), 5, 10, 0, 15, null,
+  jsonb_build_object('invoiceNumber',value->>'invoiceNumber'), '[]', '{}', '[]' from numbers;
+do $$
+begin
+  if not exists (
+    select 1 from public.orders where id='legacy-rollback-order'
+      and cd_idempotency_key is null and cd_request_digest is null
+      and invoice->>'invoiceNumber' is not null and total_usd=15
+  ) then raise exception 'Rollback deployment could not read its order'; end if;
+end;
+$$;
+update public.orders set status='confirmed' where id='legacy-rollback-order';
+insert into storage.objects (bucket_id,name) values
+  ('product_images','avatars/legacy/photo.webp'),
+  ('product_images','custom-requests/legacy.png'),
+  ('product_images','order-previews/legacy.webp');
+delete from storage.objects where bucket_id='product_images' and name='avatars/legacy/photo.webp';
+rollback;
+SQL
+
 temp="$(mktemp -d)"
 trap 'rm -f "$temp"/*.txt; rmdir "$temp"' EXIT
 digest="$(printf '%064d' 0)"

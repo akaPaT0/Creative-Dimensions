@@ -1,5 +1,11 @@
 # Worklog
 
+## 2026-11-29 · Production rollout stopped at backup gate
+
+- Approved steps 1–6 with rollback compatibility, a recoverable database and policy baseline, and synthetic testing isolated from customers and analytics. Current www and apex both resolve to the expected old deployment. Supabase connector readback confirmed PostgreSQL 17 and the Free plan. Canvas project and asset listing succeeded.
+- Expanded the disposable PostgreSQL test to verify the prior app's legacy document number RPC, explicit order insert/read/update and Storage writes after the four migrations. The existing concurrency and rollback checks still pass. Synthetic data was confined to the disposable database.
+- A recoverable production database backup could not be verified. No configured PostgreSQL connection credential was found in the checked workspace or standard local credential locations. This chat could not open the backup dashboard. Stopped before the Canvas restriction, shop migrations, attachment copying, admin pin, deployment or firewall changes. All legacy public sources remain in place.
+
 ## 2026-11-29 · Verify hosted security and prepare approval
 
 - Requested a completed hosted audit, Canvas compatibility, production attachment and admin verification, and a rollout for approval. Restored Supabase dashboard operator access and queried catalogs read-only. Verified hosted Auth limits, RLS and Storage grants, actual Vercel Production admin identity, live deployment protection and firewall state.
