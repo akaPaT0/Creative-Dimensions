@@ -4,7 +4,7 @@
 
 - Beta 0.4.0 (`codex/android-beta`) rebuilds the Compose UI from the website's design, adapted to app patterns: bottom tabs (Home, Shop, Custom, Cart, Account), back bar on pushed pages, sticky product purchase bar, no web navbar or footer. Fonts (Geist, Ubuntu logo, Anton seasonal word) are bundled; colours, cards and seasonal drop follow the site's Tailwind sources.
 - Photos load from the site's resized `/catalog-variants/` CDN copies via `catalog/static-image-variants.json`, with a disk cache and prefetch; they are no longer bundled. Catalog data comes from the production `/api/products` with an offline cache. Seasonal lineup (`Home.kt` `Seasons`) mirrors `app/lib/home-event.ts` and needs an app update when it changes.
-- Cart and favourites are stored on the device. Checkout sends the cart as a WhatsApp order message; custom requests open WhatsApp with the site's message format (attachments are added in WhatsApp). Native sign-in, server checkout, orders, invoices, reviews and in-app uploads remain pending, behind the shared backend security fixes. No Play build has been submitted. See `android/README.md`.
+- Cart and favourites are stored on the device. Checkout sends the cart as a WhatsApp order message; custom requests open WhatsApp with the site's message format (attachments are added in WhatsApp). Native sign-in, server checkout, orders, invoices, reviews and in-app uploads remain pending, behind the shared backend security fixes. A Play upload key exists and a signed 0.4.0 bundle plus store assets are prepared for a closed test; nothing has been submitted to Play yet. The privacy policy should gain an Android app section before production. See `android/README.md`.
 
 ## Static catalog photos (2026-11-24)
 

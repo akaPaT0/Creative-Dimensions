@@ -8,7 +8,7 @@ The UI follows the website's design (`app/temphome/page.tsx`, `app/shop/*`, `app
 
 Use JDK 17 and Android SDK 36. Open this directory in Android Studio, or run `./gradlew :app:assembleDebug :app:lintDebug` (`gradlew.bat` on Windows). The package is `com.creativedimensionslb.shop` and targets API 36.
 
-For an owner update, sign the release APK with the existing owner beta key outside the repository so it installs over previous builds. For Play, prepare an Android App Bundle with `./gradlew :app:bundleRelease` and the Play upload key. A Play-signed build may require uninstalling the separately signed owner APK before installation.
+For an owner update, sign the release APK with the existing owner beta key outside the repository so it installs over previous builds. For Play, build `./gradlew :app:bundleRelease` and sign the bundle with the Play upload key (`play-upload.p12`, alias `creative-dimensions-upload`, kept with a DPAPI-encrypted password under `%LOCALAPPDATA%\CreativeDimensions\AndroidSigning\PlayUpload`, never in the repo). Increase `versionCode` for every Play upload. Use Play App Signing. A Play-signed build may require uninstalling the separately signed owner APK before installation.
 
 ## Storefront parity
 

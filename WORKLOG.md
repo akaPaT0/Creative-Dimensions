@@ -1,5 +1,11 @@
 # Worklog
 
+## 2026-11-29 - Prepare the Google Play closed test
+
+- Patrick chose to start the Play closed test before building sign-in, so the 14-day, 12-tester requirement for new personal accounts runs in parallel. Created a separate Play upload key (PKCS12, password DPAPI-encrypted, under `%LOCALAPPDATA%\CreativeDimensions\AndroidSigning\PlayUpload`, outside the repo) and signed `app-release.aab` (0.4.0-beta, version code 4, 8.2 MB). Certificate SHA-256 `B4:E0:9A:53:45:5D:99:85:01:8F:30:5B:19:72:D5:BC:E0:96:0C:0B:58:BE:9F:EE:90:5E:56:89:3E:C8:64:C0`.
+- Store assets and setup notes are in the owner's local `CD App/Play Store upload/` folder: six captioned 1080x2160 screenshots from the API 36 emulator (demo status bar), a 512 px icon upscaled from `app/icon.png`, a 1024x500 feature graphic, listing copy, data safety answers (no data collected in this build), content rating and target audience guidance, and closed-test steps.
+- Made the scrolled top bar fully opaque. Nothing was uploaded to Play; the owner does the Play Console steps. The live privacy policy does not mention the app yet; a suggested paragraph is in the setup notes and the site was not changed.
+
 ## 2026-11-29 - Redesign the Android app around the website's UI (Beta 0.4.0)
 
 - Patrick said the native app looked generic and asked for the website's design, adapted as a proper app rather than copied page by page. Rebuilt the Compose UI from the site's Tailwind sources: Geist, Ubuntu (logo) and Anton (seasonal word) fonts bundled under `res/font`; the site's colours, cards, pills, buttons, twinkling background, hero, Christmas/Berbara seasonal drop with the overlapping lineup, Featured, Explore Collections, custom-order band and social cards.

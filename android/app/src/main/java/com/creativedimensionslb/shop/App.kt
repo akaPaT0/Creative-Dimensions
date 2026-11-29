@@ -281,7 +281,7 @@ private fun Refreshable(refreshing: Boolean, onRefresh: () -> Unit, content: @Co
 private fun TopBar(page: Page?, product: Product?, tab: Tab, scrolled: Boolean, cartCount: Int, onBack: () -> Unit,
     onCart: () -> Unit, onHome: () -> Unit) {
     val solid = scrolled || page != null && page.kind == "product" && scrolled
-    val bg by animateColorAsState(if (scrolled) CD.Bg.copy(alpha = .985f) else Color.Transparent, label = "bar")
+    val bg by animateColorAsState(if (scrolled) CD.Bg else Color.Transparent, label = "bar")
     val line by animateColorAsState(if (scrolled) CD.w(.08f) else Color.Transparent, label = "line")
     val title = when (page?.kind) {
         "product" -> product?.name.orEmpty(); "category" -> categoryLabel(page.arg); "favourites" -> "Favourites"
