@@ -52,6 +52,10 @@ internal data class Address(
 internal data class OrderItem(val productId: String, val name: String, val quantity: Int, val unitCents: Long, val lineCents: Long,
     val photo: String?, val details: String)
 
+/** A new order or review, for the owner's notifications. createdAt is an ISO time and sorts as text. */
+internal data class AdminEvent(val id: String, val createdAt: String, val title: String, val text: String)
+internal class AdminFeed(val orders: List<AdminEvent>, val reviews: List<AdminEvent>)
+
 internal data class TrackingEvent(val status: String, val at: String, val note: String)
 
 internal data class Order(
@@ -254,7 +258,8 @@ internal class ShopAccount(context: Context) {
 
     /** A valid access token, refreshed when it's about to expire. Signs out if the refresh token was revoked. */
     private suspend fun token(force: Boolean = false): String = lock.withLock {
-        val current = session ?: throw ShopError("Sign in to continue.", 401)
+        var current = session ?: throw ShopError("Sign in to continue.", 401)
+        store.load()?.takeIf { it.userId == current.userId && it.expiresAt > current.expiresAt }?.let { current = it; session = it }
         if (!force && current.expiresAt - System.currentTimeMillis() > 60_000) return current.accessToken
         val reply = call("POST", "$AUTH_ORIGIN/auth/v1/token?grant_type=refresh_token", authHeaders(),
             JSONObject().put("refresh_token", current.refreshToken).toString())
@@ -326,6 +331,31 @@ internal class ShopAccount(context: Context) {
 
     /** Whether this account is the shop owner (the server decides). */
     suspend fun isAdmin(): Boolean = runCatching { api("GET", "/api/admin/me").status == 200 }.getOrDefault(false)
+
+    /** Latest orders and reviews for the owner's notifications. */
+    suspend fun adminFeed(): AdminFeed {
+        val orders = api("GET", "/api/admin/orders")
+        if (orders.status != 200) throw ShopError("Orders unavailable", orders.status)
+        val reviews = api("GET", "/api/admin/reviews")
+        if (reviews.status != 200) throw ShopError("Reviews unavailable", reviews.status)
+        fun money(v: Double) = if (v % 1.0 == 0.0) "$" + v.toLong() else "$" + "%.2f".format(v)
+        return AdminFeed(
+            orders.json().optJSONArray("orders").objects().map { o ->
+                val who = o.optJSONObject("address")?.optString("fullName").orEmpty().ifBlank { "A customer" }
+                val count = o.optInt("itemsCount")
+                AdminEvent("order:" + o.optString("id"), o.optString("createdAt"),
+                    "New order " + o.optString("orderNumber").ifBlank { o.optString("id") },
+                    "$who · $count item${if (count == 1) "" else "s"} · ${money(o.optDouble("totalUSD", 0.0))}")
+            },
+            reviews.json().optJSONArray("reviews").objects().map { r ->
+                val stars = "★".repeat(r.optInt("rating").coerceIn(0, 5))
+                val comment = r.optString("comment").takeIf { it.isNotBlank() && it != "null" }?.let { " · “" + it.take(120) + "”" }.orEmpty()
+                val waiting = if (r.optString("status") == "pending") " (waiting for approval)" else ""
+                AdminEvent("review:" + r.optString("id"), r.optString("createdAt"), "New review $stars$waiting",
+                    r.optString("name").ifBlank { "A customer" } + comment)
+            },
+        )
+    }
 
     /** Permanently deletes the signed-in account. Past orders stay with the shop, unlinked. */
     suspend fun deleteAccount(reason: String?, details: String) {

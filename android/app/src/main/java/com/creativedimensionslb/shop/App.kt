@@ -101,6 +101,10 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     var ordersError by remember { mutableStateOf<String?>(null) }
     var ordersLoad by remember { mutableIntStateOf(0) }
     var toast by remember { mutableStateOf<String?>(null) }
+    val notifyPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) toast = "You’ll get a notification for new orders and reviews"
+    }
 
     LaunchedEffect(shortcutEvent) {
         if (shortcutEvent > 0) {
@@ -130,6 +134,12 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     LaunchedEffect(session?.userId) {
         if (session != null) account.refreshProfile()?.let { session = it }
         isAdmin = session != null && account.isAdmin()
+        if (isAdmin) {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context,
+                    android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            AdminAlerts.schedule(context)
+        } else AdminAlerts.cancel(context)
     }
     LaunchedEffect(authEvent) {
         val uri = authReturn ?: return@LaunchedEffect
