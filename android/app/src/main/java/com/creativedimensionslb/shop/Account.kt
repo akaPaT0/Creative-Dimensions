@@ -36,7 +36,7 @@ private const val GOOGLE_PROVIDER = "custom:creative-dimensions-google"
 internal const val GOOGLE_RETURN = "com.creativedimensionslb.shop://auth/callback"
 
 /** Thrown with a message that can be shown to the customer as is. */
-internal class ShopError(message: String, val status: Int = 0) : Exception(message)
+internal class ShopError(message: String, val status: Int = 0, val code: String = "") : Exception(message)
 
 internal data class Session(val accessToken: String, val refreshToken: String, val expiresAt: Long, val userId: String, val email: String,
     val name: String = "", val avatar: String = "")
@@ -191,10 +191,10 @@ internal class ShopAccount(context: Context) {
     private fun authMessage(reply: Reply, fallback: String): String {
         val code = reply.json().optString("error_code")
         return when {
-            code == "invalid_credentials" -> "That email and password don’t match an account."
-            code == "email_not_confirmed" -> "Confirm your email first. We sent you a link when you signed up."
-            code == "user_already_exists" -> "An account with this email already exists. Sign in instead."
-            code == "weak_password" -> reply.message("Choose a stronger password.")
+            code == "invalid_credentials" -> "Wrong email or password. If you joined with Google, use Continue with Google."
+            code == "email_not_confirmed" -> "Confirm your email first: open the link we sent you."
+            code == "user_already_exists" -> "You already have an account with this email."
+            code == "weak_password" -> "Use at least 8 characters with a capital letter, a lowercase letter and a number."
             reply.status == 429 || code == "over_request_rate_limit" || code == "over_email_send_rate_limit" ->
                 "Too many attempts. Wait a few minutes and try again."
             else -> reply.message(fallback)
@@ -204,7 +204,8 @@ internal class ShopAccount(context: Context) {
     suspend fun signIn(email: String, password: String): Session = withContext(Dispatchers.IO) {
         val reply = call("POST", "$AUTH_ORIGIN/auth/v1/token?grant_type=password", authHeaders(),
             JSONObject().put("email", email.trim().lowercase()).put("password", password).toString())
-        if (reply.status != 200) throw ShopError(authMessage(reply, "Couldn’t sign in. Please try again."), reply.status)
+        if (reply.status != 200) throw ShopError(authMessage(reply, "Couldn’t sign in. Please try again."), reply.status,
+            reply.json().optString("error_code"))
         sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
     }
 
@@ -213,8 +214,13 @@ internal class ShopAccount(context: Context) {
         val redirect = enc(GOOGLE_RETURN)
         val reply = call("POST", "$AUTH_ORIGIN/auth/v1/signup?redirect_to=$redirect", authHeaders(),
             JSONObject().put("email", email.trim().lowercase()).put("password", password).toString())
-        if (reply.status !in 200..299) throw ShopError(authMessage(reply, "Couldn’t create the account. Please try again."), reply.status)
+        if (reply.status !in 200..299) throw ShopError(authMessage(reply, "Couldn’t create the account. Please try again."), reply.status,
+            reply.json().optString("error_code"))
         val j = reply.json()
+        // Supabase answers a sign-up for an existing email with a user that has no identities (and sends no email).
+        val identities = (j.optJSONObject("user") ?: j).optJSONArray("identities")
+        if (identities != null && identities.length() == 0)
+            throw ShopError("You already have an account with this email.", 400, "user_already_exists")
         if (j.has("access_token")) {
             sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
             false
@@ -264,6 +270,13 @@ internal class ShopAccount(context: Context) {
         val body = JSONObject().put("access_token", access).put("refresh_token", refresh)
             .put("expires_in", params.getQueryParameter("expires_in")?.toLongOrNull() ?: 3600).put("user", user.json())
         sessionFrom(Reply(200, body.toString())).also { lock.withLock { session = it; store.save(it) } }
+    }
+
+    /** Sends the sign-up confirmation email again (opens the app when tapped on the phone). */
+    suspend fun resendConfirmation(email: String) = withContext(Dispatchers.IO) {
+        val reply = call("POST", "$AUTH_ORIGIN/auth/v1/resend?redirect_to=${enc(GOOGLE_RETURN)}", authHeaders(),
+            JSONObject().put("type", "signup").put("email", email.trim().lowercase()).toString())
+        if (reply.status !in 200..299) throw ShopError(authMessage(reply, "Couldn’t send the email. Please try again."), reply.status)
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {

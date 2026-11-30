@@ -220,20 +220,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     /** Google's chooser first, on its own; the email sheet only appears if they close it. */
     fun askSignIn(reason: String? = null) {
         signInReason = reason
-        if (signIn || googleBusy) return
-        googleSignIn(browserFallback = false, explicit = true, thenSheet = true)
-    }
-    // Like the website's Google prompt: offer the phone's Google accounts by itself at most once a day,
-    // the first time the app opens signed out.
-    LaunchedEffect(Unit) {
-        val prefs = context.getSharedPreferences("shop_google_prompt", android.content.Context.MODE_PRIVATE)
-        if (session == null && System.currentTimeMillis() - prefs.getLong("auto", 0) > 86_400_000L) {
-            kotlinx.coroutines.delay(1200)
-            if (session == null && !signIn && !checkout) {
-                prefs.edit().putLong("auto", System.currentTimeMillis()).apply()
-                googleSignIn(browserFallback = false)
-            }
-        }
+        signIn = true
     }
     fun sessionEnded() {
         session = null; orders = null; checkout = false
@@ -405,7 +392,11 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                 onOpenOrder = { order -> checkout = false; stack.clear(); tab = Tab.Account; push(Page("orders")); push(Page("order", order.id)); ordersLoad++ },
                 onSessionEnded = ::sessionEnded) { checkout = false }
             googleStage?.let { SignInLoading(it) }
-            if (signIn) SignInSheet(account, signInReason, googleError, onGoogle = { googleSignIn(browserFallback = true) }, onSignedIn = { s ->
+            if (signIn) SignInSheet(account, signInReason, googleError, onGoogle = {
+                googleError = null
+                if (!openLink(context, Uri.parse(account.googleSignInUrl())))
+                    googleError = "Couldn\u2019t open Google sign-in. Install or enable a browser."
+            }, onSignedIn = { s ->
                 session = s; signIn = false; orders = null
                 toast = "Signed in"
                 if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }

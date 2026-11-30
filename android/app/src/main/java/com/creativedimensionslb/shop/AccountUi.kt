@@ -78,6 +78,14 @@ internal fun StatusBadge(status: String, modifier: Modifier = Modifier) {
 
 // ── Sign in / create account ───────────────────────────────────────────────────────────
 
+/** The website's password policy (Supabase): checked live while creating an account. */
+private val PASSWORD_RULES = listOf<Pair<String, (String) -> Boolean>>(
+    "At least 8 characters" to { it.length >= 8 },
+    "A lowercase letter" to { p -> p.any { it.isLowerCase() } },
+    "A capital letter" to { p -> p.any { it.isUpperCase() } },
+    "A number" to { p -> p.any { it.isDigit() } },
+)
+
 @Composable
 internal fun SignInSheet(account: ShopAccount, reason: String?, googleError: String?, onGoogle: () -> Unit, onSignedIn: (Session) -> Unit,
     onForgot: () -> Unit, onDismiss: () -> Unit) {
@@ -86,74 +94,122 @@ internal fun SignInSheet(account: ShopAccount, reason: String?, googleError: Str
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<ShopError?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
     var sentTo by rememberSaveable { mutableStateOf<String?>(null) }
+    val mail = email.trim()
+    val validEmail = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$").matches(mail)
+    val strong = PASSWORD_RULES.all { it.second(password) }
+
+    fun switchTo(create: Boolean) { creating = create; error = null; notice = null }
 
     fun submit() {
-        val mail = email.trim()
         error = when {
-            !Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$").matches(mail) -> "Enter a valid email address."
-            password.isEmpty() -> "Enter your password."
-            creating && password.length < 8 -> "Use at least 8 characters for your password."
+            !validEmail -> ShopError("Enter a valid email address.")
+            password.isEmpty() -> ShopError("Enter your password.")
+            creating && !strong -> ShopError("Your password needs everything in the list below it.")
             else -> null
         }
         if (error != null) return
-        busy = true
+        busy = true; notice = null
         scope.launch {
             try {
                 if (creating) {
                     val needsConfirm = account.signUp(mail, password)
                     if (needsConfirm) sentTo = mail else account.session?.let(onSignedIn)
                 } else onSignedIn(account.signIn(mail, password))
-            } catch (e: CancellationException) { throw e } catch (e: ShopError) { error = e.message } finally { busy = false }
+            } catch (e: CancellationException) { throw e } catch (e: ShopError) { error = e } catch (e: Exception) {
+                error = ShopError("Something went wrong. Please try again.")
+            } finally { busy = false }
+        }
+    }
+
+    fun resend(to: String) {
+        busy = true
+        scope.launch {
+            try { account.resendConfirmation(to); notice = "We sent a new confirmation email to $to."; error = null }
+            catch (e: CancellationException) { throw e } catch (e: ShopError) { error = e } catch (e: Exception) {
+                error = ShopError("Couldn’t send the email. Please try again.")
+            } finally { busy = false }
         }
     }
 
     SiteSheet(onDismiss) {
-        SheetHeader(if (creating) "Create your account" else "Sign in", "Same Creative Dimensions account as the website.", null, onDismiss)
+        SheetHeader(if (creating) "Create your account" else "Welcome back", "One account for the app and the website.", null, onDismiss)
         if (sentTo != null) {
             Column(Modifier.padding(20.dp)) {
                 Box(Modifier.size(56.dp).clip(CircleShape).background(CD.Clay.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
                     Icon(Lucide.Mail, null, Modifier.size(24.dp), tint = CD.Clay)
                 }
                 Text("Check your email", Modifier.padding(top = 16.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("We sent a confirmation link to $sentTo. Open it on this phone and the app signs you in.",
+                Text("We sent a confirmation link to $sentTo. Open it on this phone and the app signs you in. " +
+                    "It can take a minute to arrive, and it may land in Spam.",
                     Modifier.padding(top = 6.dp), color = CD.w(.6f), fontSize = 14.sp, lineHeight = 20.sp)
-                PrimaryButton("Back to sign in", Modifier.fillMaxWidth().padding(top = 20.dp)) {
-                    creating = false; sentTo = null; password = ""
+                notice?.let { Text(it, Modifier.padding(top = 12.dp), color = CD.Clay, fontSize = 13.sp, lineHeight = 18.sp) }
+                error?.let { Box(Modifier.padding(top = 12.dp)) { ErrorBox(it.message.orEmpty()) } }
+                BusyButton("Resend the email", busy, Modifier.fillMaxWidth().padding(top = 20.dp)) { sentTo?.let(::resend) }
+                SecondaryButton("Back to sign in", Modifier.fillMaxWidth().padding(top = 10.dp), fill = CD.w(.06f)) {
+                    switchTo(false); sentTo = null; password = ""
                 }
             }
             return@SiteSheet
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            reason?.let { Text(it, color = CD.w(.7f), fontSize = 14.sp, lineHeight = 20.sp) }
-            Image(painterResource(R.drawable.sign_in_with_google), "Sign in with Google",
-                Modifier.align(Alignment.CenterHorizontally).size(width = 216.dp, height = 48.dp).clip(RoundedCornerShape(6.dp))
-                    .press({ if (!busy) onGoogle() }))
-            googleError?.let { ErrorBox(it) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).height(1.dp).background(CD.w(.1f)))
-                Text("or use your email", Modifier.padding(horizontal = 12.dp), color = CD.w(.45f), fontSize = 12.sp)
-                Box(Modifier.weight(1f).height(1.dp).background(CD.w(.1f)))
+            // Two clear tabs so new customers see straight away they can create an account.
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CD.w(.06f)).padding(4.dp)) {
+                listOf(false to "Sign in", true to "Create account").forEach { (create, label) ->
+                    val on = creating == create
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) CD.Clay else Color.Transparent)
+                        .press({ if (!busy) switchTo(create) }).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                        Text(label, color = if (on) CD.Ink else CD.w(.7f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
+            reason?.let { Text(it, color = CD.w(.7f), fontSize = 14.sp, lineHeight = 20.sp) }
             Column { FieldLabel("Email"); SheetInput(email, { email = it.take(254); error = null }, "you@example.com", keyboard = KeyboardType.Email) }
             Column {
                 FieldLabel("Password")
-                SheetInput(password, { password = it.take(128); error = null }, if (creating) "At least 8 characters" else "Your password",
+                SheetInput(password, { password = it.take(128); error = null }, if (creating) "Create a password" else "Your password",
                     password = true)
-                if (!creating) Text("Forgot password?", Modifier.padding(top = 8.dp).press(onForgot), color = CD.Clay, fontSize = 13.sp,
+                if (creating) Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PASSWORD_RULES.forEach { (label, ok) ->
+                        val met = ok(password)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(16.dp).clip(CircleShape).background(if (met) Color(0xFF22C55E) else CD.w(.12f)),
+                                contentAlignment = Alignment.Center) {
+                                if (met) Text("✓", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text(label, Modifier.padding(start = 8.dp), color = if (met) CD.w(.85f) else CD.w(.5f), fontSize = 13.sp)
+                        }
+                    }
+                } else Text("Forgot password?", Modifier.padding(top = 8.dp).press(onForgot), color = CD.Clay, fontSize = 13.sp,
                     fontWeight = FontWeight.Medium)
             }
-            error?.let { ErrorBox(it) }
-        }
-        SheetFooter {
-            BusyButton(if (creating) "Create account" else "Sign in", busy, Modifier.fillMaxWidth()) { submit() }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) {
-                Text(if (creating) "Already have an account? " else "New here? ", color = CD.w(.5f), fontSize = 13.sp)
-                Text(if (creating) "Sign in" else "Create an account", Modifier.press({ creating = !creating; error = null }),
-                    color = CD.Clay, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            notice?.let { Text(it, color = CD.Clay, fontSize = 13.sp, lineHeight = 18.sp) }
+            error?.let { e ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ErrorBox(e.message.orEmpty())
+                    when (e.code) {
+                        "invalid_credentials" -> if (!creating) Text("New here? Create an account →",
+                            Modifier.press({ switchTo(true) }), color = CD.Clay, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        "user_already_exists" -> Text("Sign in instead →", Modifier.press({ switchTo(false) }),
+                            color = CD.Clay, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        "email_not_confirmed" -> Text("Resend the confirmation email →", Modifier.press({ if (validEmail) resend(mail) }),
+                            color = CD.Clay, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
+            BusyButton(if (creating) "Create account" else "Sign in", busy, Modifier.fillMaxWidth().padding(top = 4.dp)) { submit() }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(1.dp).background(CD.w(.1f)))
+                Text("or", Modifier.padding(horizontal = 12.dp), color = CD.w(.45f), fontSize = 12.sp)
+                Box(Modifier.weight(1f).height(1.dp).background(CD.w(.1f)))
+            }
+            Image(painterResource(R.drawable.sign_in_with_google), "Continue with Google",
+                Modifier.align(Alignment.CenterHorizontally).size(width = 216.dp, height = 48.dp).clip(RoundedCornerShape(6.dp))
+                    .press({ if (!busy) onGoogle() }))
+            googleError?.let { ErrorBox(it) }
         }
     }
 }
