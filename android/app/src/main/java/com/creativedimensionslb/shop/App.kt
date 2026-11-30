@@ -71,7 +71,8 @@ internal enum class Tab(val label: String, val icon: ImageVector) {
 internal data class Page(val kind: String, val arg: String = "")
 
 @Composable
-internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: String?, shortcutEvent: Int) {
+internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: String?, shortcutEvent: Int, authReturn: Uri? = null,
+    authEvent: Int = 0) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -89,7 +90,8 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     var checkout by remember { mutableStateOf(false) }
     var signIn by remember { mutableStateOf(false) }
     var signInReason by remember { mutableStateOf<String?>(null) }
-    var checkoutAfterSignIn by remember { mutableStateOf(false) }
+    var checkoutAfterSignIn by rememberSaveable { mutableStateOf(false) }
+    var googleError by remember { mutableStateOf<String?>(null) }
     val account = remember { ShopAccount(context.applicationContext) }
     var session by remember { mutableStateOf(account.session) }
     var orders by remember { mutableStateOf<List<Order>?>(null) }
@@ -121,6 +123,15 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         try { orders = account.orders() } catch (e: CancellationException) { throw e } catch (e: ShopError) {
             if (e.status == 401) { session = null; orders = null } else ordersError = e.message
         } finally { refreshing = false }
+    }
+    LaunchedEffect(authEvent) {
+        val uri = authReturn ?: return@LaunchedEffect
+        if (authEvent == 0) return@LaunchedEffect
+        try {
+            session = account.finishGoogleSignIn(uri); signIn = false; orders = null; googleError = null
+            toast = "Signed in"
+            if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
+        } catch (e: CancellationException) { throw e } catch (e: ShopError) { googleError = e.message; signIn = true }
     }
     LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
 
@@ -316,11 +327,14 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                 },
                 onOpenOrder = { order -> checkout = false; stack.clear(); tab = Tab.Account; push(Page("orders")); push(Page("order", order.id)); ordersLoad++ },
                 onSessionEnded = ::sessionEnded) { checkout = false }
-            if (signIn) SignInSheet(account, signInReason, onSignedIn = { s ->
+            if (signIn) SignInSheet(account, signInReason, googleError, onGoogle = {
+                googleError = null
+                if (!openLink(context, Uri.parse(account.googleSignInUrl()))) googleError = "Couldn’t open Google sign-in. Install or enable a browser."
+            }, onSignedIn = { s ->
                 session = s; signIn = false; orders = null
                 toast = "Signed in"
                 if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
-            }, onForgot = { openLink(context, Uri.parse("$SHOP_ORIGIN/sign-in")) }) { signIn = false; checkoutAfterSignIn = false }
+            }, onForgot = { openLink(context, Uri.parse("$SHOP_ORIGIN/sign-in")) }) { signIn = false; checkoutAfterSignIn = false; googleError = null }
         }
     }
 }

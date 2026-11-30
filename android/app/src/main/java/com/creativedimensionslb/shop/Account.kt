@@ -1,6 +1,7 @@
 package com.creativedimensionslb.shop
 
 import android.content.Context
+import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -15,6 +16,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -27,6 +30,10 @@ import kotlin.math.roundToLong
 private const val AUTH_ORIGIN = "https://ypevaawhxhupjxjgkwdp.supabase.co"
 private const val PUBLISHABLE_KEY = "sb_publishable_N2bMYifw_3VrV6DCeusSOA_GlNxq4mU"
 private const val MAX_RESPONSE_BYTES = 4_000_000
+private const val GOOGLE_PROVIDER = "custom:creative-dimensions-google"
+
+/** Where Google sign-in returns to the app. Must be in the Supabase redirect allowlist. */
+internal const val GOOGLE_RETURN = "com.creativedimensionslb.shop://auth/callback"
 
 /** Thrown with a message that can be shown to the customer as is. */
 internal class ShopError(message: String, val status: Int = 0) : Exception(message)
@@ -154,6 +161,7 @@ private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
 /** Sign-in with the same Creative Dimensions account as the website, and the shop's account APIs. */
 internal class ShopAccount(context: Context) {
     private val store = SessionStore(context)
+    private val pkce = context.getSharedPreferences("shop_google", Context.MODE_PRIVATE)
     private val lock = Mutex()
     @Volatile var session: Session? = store.load(); private set
 
@@ -200,6 +208,31 @@ internal class ShopAccount(context: Context) {
             sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
             false
         } else true
+    }
+
+    /** Starts Google sign-in (PKCE). Open the returned address in the browser; it comes back to [GOOGLE_RETURN]. */
+    fun googleSignInUrl(): String {
+        val bytes = ByteArray(48).also { SecureRandom().nextBytes(it) }
+        val flags = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        val verifier = Base64.encodeToString(bytes, flags)
+        val challenge = Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)), flags)
+        pkce.edit().putString("verifier", verifier).putLong("at", System.currentTimeMillis()).apply()
+        return "$AUTH_ORIGIN/auth/v1/authorize?provider=${enc(GOOGLE_PROVIDER)}&redirect_to=${enc(GOOGLE_RETURN)}" +
+            "&code_challenge=$challenge&code_challenge_method=s256&prompt=select_account"
+    }
+
+    /** Finishes Google sign-in from the address the browser returned to the app. */
+    suspend fun finishGoogleSignIn(uri: Uri): Session = withContext(Dispatchers.IO) {
+        val verifier = pkce.getString("verifier", null)
+        val fresh = System.currentTimeMillis() - pkce.getLong("at", 0) < 15 * 60_000
+        pkce.edit().clear().apply()
+        if (uri.getQueryParameter("error") != null) throw ShopError("Google sign-in was cancelled.")
+        val code = uri.getQueryParameter("code")
+        if (code.isNullOrBlank() || verifier == null || !fresh) throw ShopError("Google sign-in expired. Please try again.")
+        val reply = call("POST", "$AUTH_ORIGIN/auth/v1/token?grant_type=pkce", authHeaders(),
+            JSONObject().put("auth_code", code).put("code_verifier", verifier).toString())
+        if (reply.status != 200) throw ShopError(authMessage(reply, "Couldn’t finish Google sign-in. Please try again."), reply.status)
+        sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {

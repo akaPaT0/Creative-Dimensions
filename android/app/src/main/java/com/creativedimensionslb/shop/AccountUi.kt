@@ -3,6 +3,7 @@
 package com.creativedimensionslb.shop
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -25,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -77,7 +79,8 @@ internal fun StatusBadge(status: String, modifier: Modifier = Modifier) {
 // ── Sign in / create account ───────────────────────────────────────────────────────────
 
 @Composable
-internal fun SignInSheet(account: ShopAccount, reason: String?, onSignedIn: (Session) -> Unit, onForgot: () -> Unit, onDismiss: () -> Unit) {
+internal fun SignInSheet(account: ShopAccount, reason: String?, googleError: String?, onGoogle: () -> Unit, onSignedIn: (Session) -> Unit,
+    onForgot: () -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var creating by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
@@ -125,6 +128,15 @@ internal fun SignInSheet(account: ShopAccount, reason: String?, onSignedIn: (Ses
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             reason?.let { Text(it, color = CD.w(.7f), fontSize = 14.sp, lineHeight = 20.sp) }
+            Image(painterResource(R.drawable.sign_in_with_google), "Sign in with Google",
+                Modifier.align(Alignment.CenterHorizontally).size(width = 216.dp, height = 48.dp).clip(RoundedCornerShape(6.dp))
+                    .press({ if (!busy) onGoogle() }))
+            googleError?.let { ErrorBox(it) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(1.dp).background(CD.w(.1f)))
+                Text("or use your email", Modifier.padding(horizontal = 12.dp), color = CD.w(.45f), fontSize = 12.sp)
+                Box(Modifier.weight(1f).height(1.dp).background(CD.w(.1f)))
+            }
             Column { FieldLabel("Email"); SheetInput(email, { email = it.take(254); error = null }, "you@example.com", keyboard = KeyboardType.Email) }
             Column {
                 FieldLabel("Password")

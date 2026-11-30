@@ -12,13 +12,19 @@
         android:usesCleartextTraffic="false">
         <activity
             android:name=".NativeShopActivity"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity="com.creativedimensionslb.shop.native"
             android:exported="true">
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.creativedimensionslb.shop" android:host="auth" android:path="/callback" />
             </intent-filter>
         </activity>
     </application>
