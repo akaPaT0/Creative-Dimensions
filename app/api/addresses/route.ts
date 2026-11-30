@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSupabaseUser } from "@/app/lib/supabase/auth-server";
 import { supabaseAdmin } from "@/app/lib/supabase/admin";
+import { isLebanon } from "@/app/lib/delivery";
 
 // Log the technical details on the server; show the visitor a plain message.
 function serverError(error: unknown) {
@@ -52,6 +53,7 @@ function validateAddressInput(input: AddressInput) {
   if (!input.state) return "State/Province is required";
   if (!input.postalCode) return "Postal code is required";
   if (!input.country) return "Country is required";
+  if (!isLebanon(input.country)) return "We only deliver in Lebanon for now.";
   return null;
 }
 

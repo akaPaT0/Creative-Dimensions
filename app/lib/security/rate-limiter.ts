@@ -20,10 +20,23 @@ export async function enforceRateLimits(...rules: Rule[]) {
   for (const [scope, identifier, limit, seconds] of rules) {
     const subject = createHmac("sha256", secret).update(JSON.stringify(["cd-rate-limit", scope, identifier])).digest("hex");
     try {
-      const { data, error } = await supabaseAdmin.rpc("cd_consume_rate_limit", {
-        p_scope: scope, p_subject: subject, p_limit: limit, p_seconds: seconds,
-      }).abortSignal(AbortSignal.timeout(4000));
-      if (error || typeof data !== "number") throw new Error("Rate limit unavailable");
+      const consume = async (): Promise<number | null> => {
+        try {
+          const { data, error } = await supabaseAdmin.rpc("cd_consume_rate_limit", {
+            p_scope: scope, p_subject: subject, p_limit: limit, p_seconds: seconds,
+          }).abortSignal(AbortSignal.timeout(4000));
+          return !error && typeof data === "number" ? data : null;
+        } catch {
+          return null;
+        }
+      };
+      let data = await consume();
+      if (data === null) {
+        // One retry: a single dropped connection shouldn't refuse the request.
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        data = await consume();
+      }
+      if (data === null) throw new Error("Rate limit unavailable");
       if (data > 0) {
         return NextResponse.json(
           { error: "Too many requests. Please wait and try again." },
