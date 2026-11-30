@@ -290,8 +290,8 @@ internal fun CheckoutSheet(
     onSessionEnded: () -> Unit, onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    // One key per checkout: retrying after a lost connection replays the same order instead of creating another.
-    val key = remember { UUID.randomUUID() }
+    // The total the shop confirmed after a price change; asked again if the order or promo changes.
+    var confirmedTotal by remember { mutableStateOf<Long?>(null) }
     var addresses by remember { mutableStateOf<List<Address>?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf("") }
@@ -319,7 +319,9 @@ internal fun CheckoutSheet(
 
     val subtotal = lines.sumOf { it.cents * it.quantity }
     val (discount, shipping) = runCatching { promo?.apply(subtotal, DELIVERY_CENTS) ?: (0L to DELIVERY_CENTS) }.getOrDefault(0L to DELIVERY_CENTS)
-    val total = subtotal - discount + shipping
+    val cartTotal = subtotal - discount + shipping
+    LaunchedEffect(cartTotal, selected) { confirmedTotal = null }
+    val total = confirmedTotal ?: cartTotal
 
     SiteSheet(onDismiss) {
         val done = placed
@@ -455,10 +457,13 @@ internal fun CheckoutSheet(
                 placing = true
                 scope.launch {
                     try {
-                        val order = account.placeOrder(key, lines, products, selected, promo?.code.orEmpty())
+                        val order = account.placeOrder(lines, products, selected, promo?.code.orEmpty(), total)
                         placed = order
                         onPlaced(order)
-                    } catch (e: CancellationException) { throw e } catch (e: ShopError) {
+                    } catch (e: CancellationException) { throw e } catch (e: PriceChanged) {
+                        confirmedTotal = e.totalCents
+                        error = e.message
+                    } catch (e: ShopError) {
                         if (e.status == 401) onSessionEnded() else error = e.message
                     } finally { placing = false }
                 }

@@ -36,7 +36,10 @@ private const val GOOGLE_PROVIDER = "custom:creative-dimensions-google"
 internal const val GOOGLE_RETURN = "com.creativedimensionslb.shop://auth/callback"
 
 /** Thrown with a message that can be shown to the customer as is. */
-internal class ShopError(message: String, val status: Int = 0, val code: String = "") : Exception(message)
+internal open class ShopError(message: String, val status: Int = 0, val code: String = "") : Exception(message)
+
+/** The shop's prices changed since the customer looked: [totalCents] is the new total to confirm. */
+internal class PriceChanged(message: String, val totalCents: Long) : ShopError(message, 409, "price_changed")
 
 internal data class Session(val accessToken: String, val refreshToken: String, val expiresAt: Long, val userId: String, val email: String,
     val name: String = "", val avatar: String = "")
@@ -166,6 +169,7 @@ private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
 
 /** Sign-in with the same Creative Dimensions account as the website, and the shop's account APIs. */
 internal class ShopAccount(context: Context) {
+    private val context: Context = context.applicationContext
     private val store = SessionStore(context)
     private val pkce = context.getSharedPreferences("shop_google", Context.MODE_PRIVATE)
     private val lock = Mutex()
@@ -295,7 +299,7 @@ internal class ShopAccount(context: Context) {
         if (!force && current.expiresAt - System.currentTimeMillis() > 60_000) return current.accessToken
         val reply = call("POST", "$AUTH_ORIGIN/auth/v1/token?grant_type=refresh_token", authHeaders(),
             JSONObject().put("refresh_token", current.refreshToken).toString())
-        if (reply.status in 400..499) {
+        if (reply.status == 400 || reply.status == 401 || reply.status == 403) {
             session = null; store.save(null)
             throw ShopError("Your session ended. Please sign in again.", 401)
         }
@@ -309,10 +313,9 @@ internal class ShopAccount(context: Context) {
         withContext(Dispatchers.IO) {
             var reply = call(method, SHOP_ORIGIN + path, extra + ("Authorization" to "Bearer ${token()}"), body)
             if (reply.status == 401) reply = call(method, SHOP_ORIGIN + path, extra + ("Authorization" to "Bearer ${token(force = true)}"), body)
-            if (reply.status == 401) {
-                lock.withLock { session = null; store.save(null) }
-                throw ShopError("Your session ended. Please sign in again.", 401)
-            }
+            // The refresh just worked, so the session is valid: a second 401 is the shop's problem, not a reason to sign out.
+            // (A revoked or deleted account fails the refresh above, which signs out.)
+            if (reply.status == 401) throw ShopError("Couldn\u2019t reach your account. Please try again.", 503)
             reply
         }
 
@@ -362,7 +365,12 @@ internal class ShopAccount(context: Context) {
     }
 
     /** Whether this account is the shop owner (the server decides). */
-    suspend fun isAdmin(): Boolean = runCatching { api("GET", "/api/admin/me").status == 200 }.getOrDefault(false)
+    suspend fun isAdmin(): Boolean? {
+        val status = try { api("GET", "/api/admin/me").status } catch (e: ShopError) {
+            return if (e.status == 401) false else null
+        }
+        return when (status) { 200 -> true; 401, 403 -> false; else -> null }
+    }
 
     /** Latest orders and reviews for the owner's notifications. */
     suspend fun adminFeed(): AdminFeed {
@@ -390,12 +398,22 @@ internal class ShopAccount(context: Context) {
     }
 
     /** Permanently deletes the signed-in account. Past orders stay with the shop, unlinked. */
+    private var deleteUnanswered = false
+
     suspend fun deleteAccount(reason: String?, details: String) {
         val body = JSONObject().put("confirm", "DELETE").put("source", "android")
         if (reason != null) body.put("reason", reason)
         if (details.isNotBlank()) body.put("details", details.trim().take(500))
-        val reply = api("POST", "/api/account/delete", body.toString())
-        if (reply.status != 200) throw ShopError(reply.message("Couldn’t delete your account. Please try again."), reply.status)
+        val reply = try { api("POST", "/api/account/delete", body.toString()) } catch (e: ShopError) {
+            if (e.status == 401 && deleteUnanswered) { deleteUnanswered = false; return }
+            if (e.status == 0) {
+                deleteUnanswered = true
+                throw ShopError("We couldn\u2019t confirm the deletion. Check your connection and tap Delete again.")
+            }
+            throw e
+        }
+        deleteUnanswered = false
+        if (reply.status != 200) throw ShopError(reply.message("Couldn\u2019t delete your account. Please try again."), reply.status)
         lock.withLock { session = null; store.save(null) }
     }
 
@@ -413,7 +431,7 @@ internal class ShopAccount(context: Context) {
      * Places the order through the website's checkout. Prices, options and promo are recalculated on the server.
      * [key] stays the same across retries of one checkout so a resend never creates a second order.
      */
-    suspend fun placeOrder(key: UUID, lines: List<CartLine>, products: List<Product>, addressId: String, promoCode: String): Order {
+    suspend fun placeOrder(lines: List<CartLine>, products: List<Product>, addressId: String, promoCode: String, shownTotalCents: Long): Order {
         val items = JSONArray()
         lines.forEach { line ->
             val product = products.firstOrNull { it.id == line.productId }
@@ -436,8 +454,24 @@ internal class ShopAccount(context: Context) {
         }
         val body = JSONObject().put("items", items).put("addressId", addressId)
         if (promoCode.isNotBlank()) body.put("promoCode", promoCode)
-        val reply = api("POST", "/api/orders", body.toString(), mapOf("Idempotency-Key" to key.toString()))
-        if (reply.status != 200) throw ShopError(reply.message("Couldn’t place the order. Please try again."), reply.status)
+        body.put("expectedTotalUSD", shownTotalCents / 100.0)
+        val text = body.toString()
+        // Same request, same key: a retry after a lost reply (even after the app was closed) replays the order
+        // instead of placing a second one. The key is dropped once the shop gives a definite answer.
+        val pending = context.getSharedPreferences("pending_order", Context.MODE_PRIVATE)
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+        val key = pending.getString("key", null)?.takeIf { pending.getString("digest", null) == digest }
+            ?: UUID.randomUUID().toString().also { pending.edit().putString("key", it).putString("digest", digest).apply() }
+        val reply = try { api("POST", "/api/orders", text, mapOf("Idempotency-Key" to key)) } catch (e: ShopError) {
+            if (e.status == 401) pending.edit().clear().apply()
+            throw e
+        }
+        if (reply.status in 200..499) pending.edit().clear().apply()
+        if (reply.status == 409 && reply.json().optString("code") == "price_changed") {
+            val total = Math.round(reply.json().optDouble("totalUSD", shownTotalCents / 100.0) * 100)
+            throw PriceChanged(reply.message("Prices have changed. Please check the new total."), total)
+        }
+        if (reply.status != 200) throw ShopError(reply.message("Couldn\u2019t place the order. Please try again."), reply.status)
         val order = reply.json().optJSONObject("order") ?: throw ShopError("The order went through but couldn’t be shown. Check My orders.")
         return parseOrder(order)
     }

@@ -136,7 +136,9 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     }
     LaunchedEffect(session?.userId) {
         if (session != null) account.refreshProfile()?.let { session = it }
-        isAdmin = session != null && account.isAdmin()
+        // null = couldn't tell (offline): keep the current state and the alerts as they are.
+        val admin = if (session == null) false else account.isAdmin() ?: return@LaunchedEffect
+        isAdmin = admin
         if (isAdmin) {
             if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context,
                     android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)

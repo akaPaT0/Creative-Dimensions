@@ -41,9 +41,14 @@ internal object AdminAlerts {
 internal class AdminAlertsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val account = ShopAccount(applicationContext)
-        if (account.session == null || !account.isAdmin()) {
+        if (account.session == null) {
             AdminAlerts.cancel(applicationContext)
             return Result.success()
+        }
+        when (account.isAdmin()) {
+            false -> { AdminAlerts.cancel(applicationContext); return Result.success() }
+            null -> return Result.retry()
+            true -> Unit
         }
         val feed = runCatching { account.adminFeed() }.getOrElse { return Result.retry() }
         val prefs = applicationContext.getSharedPreferences("admin_alerts", Context.MODE_PRIVATE)
