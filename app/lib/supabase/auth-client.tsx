@@ -83,12 +83,14 @@ export function SupabaseAuthProvider({ children }: { children: ReactNode }) {
 
   const signUp = useCallback(async (email: string, password: string) => {
     // Without this, the confirmation email falls back to the shared project's Site URL (Creative Canvas).
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: { emailRedirectTo: new URL("/sign-in", window.location.origin).href },
     });
-    return error ? { error: error.message } : {};
+    if (error) return { error: error.message };
+    if (data.user && data.user.identities?.length === 0) return { error: "user_already_exists" };
+    return {};
   }, []);
 
   const signOut = useCallback(async () => {
