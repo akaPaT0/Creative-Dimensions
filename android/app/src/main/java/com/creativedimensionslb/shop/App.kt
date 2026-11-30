@@ -179,33 +179,47 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         toast = "Signed in"
         if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
     }
-    /** Android's own Google account sheet. Falls back to the browser when the phone has no Google account. */
-    fun googleSignIn(browserFallback: Boolean, explicit: Boolean = browserFallback) {
+    /**
+     * Android's own Google account sheet. [thenSheet]: show the email sign-in sheet if the customer closes Google's
+     * sheet or no Google account is available. [browserFallback]: use the browser flow when the sheet can't open.
+     */
+    fun googleSignIn(browserFallback: Boolean, explicit: Boolean = browserFallback, thenSheet: Boolean = false) {
         if (googleBusy) return
         googleBusy = true; googleError = null
         scope.launch {
             try {
                 when (val pick = pickGoogleAccount(context, explicit = explicit)) {
                     is GooglePick.Picked -> googleSignedIn(account.signInWithGoogle(pick.idToken, pick.rawNonce))
-                    GooglePick.Cancelled -> context.getSharedPreferences("shop_google_prompt", android.content.Context.MODE_PRIVATE)
-                        .edit().putLong("dismissed", System.currentTimeMillis()).apply()
-                    GooglePick.Unavailable -> if (browserFallback && !openLink(context, Uri.parse(account.googleSignInUrl())))
-                        googleError = "Couldn’t open Google sign-in. Install or enable a browser."
+                    GooglePick.Cancelled -> if (thenSheet) signIn = true
+                    GooglePick.Unavailable -> when {
+                        thenSheet -> signIn = true
+                        browserFallback && !openLink(context, Uri.parse(account.googleSignInUrl())) ->
+                            googleError = "Couldn’t open Google sign-in. Install or enable a browser."
+                    }
                 }
             } catch (e: CancellationException) { throw e } catch (e: ShopError) {
                 googleError = e.message
-                if (browserFallback) openLink(context, Uri.parse(account.googleSignInUrl()))
+                if (thenSheet) signIn = true else if (browserFallback) openLink(context, Uri.parse(account.googleSignInUrl()))
             } finally { googleBusy = false }
         }
     }
-    fun askSignIn(reason: String? = null) { signInReason = reason; signIn = true; googleSignIn(browserFallback = false, explicit = true) }
-    // Like the website's Google prompt: offer the phone's Google accounts each time the app opens signed out,
-    // unless the customer closed that sheet in the last day.
+    /** Google's chooser first, on its own; the email sheet only appears if they close it. */
+    fun askSignIn(reason: String? = null) {
+        signInReason = reason
+        if (signIn) return
+        if (googleBusy) { signIn = true; return }
+        googleSignIn(browserFallback = false, explicit = true, thenSheet = true)
+    }
+    // Like the website's Google prompt: offer the phone's Google accounts by itself at most once a day,
+    // the first time the app opens signed out.
     LaunchedEffect(Unit) {
         val prefs = context.getSharedPreferences("shop_google_prompt", android.content.Context.MODE_PRIVATE)
-        if (session == null && System.currentTimeMillis() - prefs.getLong("dismissed", 0) > 86_400_000L) {
+        if (session == null && System.currentTimeMillis() - prefs.getLong("auto", 0) > 86_400_000L) {
             kotlinx.coroutines.delay(1200)
-            if (session == null && !signIn && !checkout) googleSignIn(browserFallback = false)
+            if (session == null && !signIn && !checkout) {
+                prefs.edit().putLong("auto", System.currentTimeMillis()).apply()
+                googleSignIn(browserFallback = false)
+            }
         }
     }
     fun sessionEnded() {

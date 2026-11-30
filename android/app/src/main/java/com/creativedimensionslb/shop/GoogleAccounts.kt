@@ -42,7 +42,7 @@ private sealed interface Attempt {
 /**
  * Signs in with a Google account from the phone. The automatic prompt tries, in order:
  * the account last used here (one tap, or straight in), every Google account on the phone,
- * then Google's full sign-in screen. A tap on the Google button goes straight to the full screen.
+ * and never opens Google's full screen by itself. A tap on Sign in or the Google button opens the full chooser.
  */
 internal suspend fun pickGoogleAccount(activity: Context, explicit: Boolean = false): GooglePick {
     val raw = Base64.encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) },
@@ -55,7 +55,7 @@ internal suspend fun pickGoogleAccount(activity: Context, explicit: Boolean = fa
         .setNonce(hashed)
         .build()
     val full = GetSignInWithGoogleOption.Builder(GOOGLE_WEB_CLIENT_ID).setNonce(hashed).build()
-    val steps: List<CredentialOption> = if (explicit) listOf(full) else listOf(idOption(true), idOption(false), full)
+    val steps: List<CredentialOption> = if (explicit) listOf(full) else listOf(idOption(true), idOption(false))
     val reasons = mutableListOf<String>()
     for (option in steps) {
         when (val attempt = attempt(activity, option, raw)) {
