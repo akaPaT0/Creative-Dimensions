@@ -9,6 +9,20 @@ export type AuthResult =
   | { user: User; userId: string; email: string }
   | { response: NextResponse };
 
+// Supabase answers 4xx for a bad, expired or deleted session. Anything else (a network
+// failure, status 0 or a 5xx) is an outage: report it as such so clients keep the session.
+function authFailure(error: unknown) {
+  const status = (error as { status?: number } | null)?.status ?? 0;
+  if (error && !(status >= 400 && status < 500)) {
+    console.error("Supabase Auth unavailable", status);
+    return NextResponse.json(
+      { error: "Sign-in is temporarily unavailable. Please try again." },
+      { status: 503, headers: { "Retry-After": "5", "Cache-Control": "no-store" } }
+    );
+  }
+  return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+}
+
 export async function requireSupabaseUser(req: Request): Promise<AuthResult> {
   const authHeader = req.headers.get("authorization") || "";
   const token =
@@ -26,7 +40,7 @@ export async function requireSupabaseUser(req: Request): Promise<AuthResult> {
   }
   const { data, error } = await supabaseAdmin.auth.getUser(token);
   if (error || !data.user) {
-    return { response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+    return { response: authFailure(error) };
   }
 
   return {
@@ -44,7 +58,7 @@ export async function getSupabaseUserFromCookies(): Promise<AuthResult> {
 
   const { data, error } = await supabaseAdmin.auth.getUser(token);
   if (error || !data.user) {
-    return { response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+    return { response: authFailure(error) };
   }
 
   return {

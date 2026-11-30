@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { readBoundedBody } from "@/app/lib/security/request-body";
 import { enforceRateLimits } from "@/app/lib/security/rate-limiter";
 import { after, NextResponse } from "next/server";
-import { getProducts } from "@/app/lib/products-db";
+import { getProductsFromDb } from "@/app/lib/products-db";
+import { isLebanon } from "@/app/lib/delivery";
 import { telegramNotify, telegramSendDocument, telegramSendPhoto } from "@/app/lib/telegram";
 import { generateInvoicePdf } from "@/app/lib/invoicePdf";
 import { legacyOrderPreviewPath, signCustomerFile, storeCustomerFile } from "@/app/lib/supabase/customer-files";
@@ -413,7 +414,7 @@ export async function POST(req: Request) {
   if (attemptLimit) return attemptLimit;
 
   const body = await new Response(bytes).json().catch(() => null) as
-    | { items?: unknown; addressId?: string; promoCode?: string }
+    | { items?: unknown; addressId?: string; promoCode?: string; expectedTotalUSD?: unknown }
     | null;
 
   const items = normalizeItems(body?.items);
@@ -469,16 +470,29 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No shipping address found" }, { status: 400 });
   }
 
-  const address =
-    addresses.find((x) => x.id === addressId) ??
-    addresses.find((x) => x.isDefault) ??
-    addresses[0];
+  // A chosen address must still exist: never send the order somewhere else instead.
+  const address = addressId
+    ? addresses.find((x) => x.id === addressId)
+    : addresses.find((x) => x.isDefault) ?? addresses[0];
 
   if (!address) {
-    return NextResponse.json({ error: "Address is required" }, { status: 400 });
+    return NextResponse.json(
+      { error: "That delivery address no longer exists. Choose another address and try again." },
+      { status: 400 }
+    );
+  }
+  if (!isLebanon(address.country)) {
+    return NextResponse.json(
+      { error: "We only deliver in Lebanon for now. Choose an address in Lebanon." },
+      { status: 400 }
+    );
   }
 
-  const products = await getProducts();
+  // Always price from the live catalogue, never the cache.
+  const products = await getProductsFromDb();
+  if (products.length === 0) {
+    return NextResponse.json({ error: "Checkout is temporarily unavailable. Please try again." }, { status: 503 });
+  }
   const byId = new Map(products.map((p) => [String(p.id), p]));
   if (items.some((item) => !byId.has(item.productId))) {
     return NextResponse.json(
@@ -577,6 +591,20 @@ export async function POST(req: Request) {
   }
 
   const totalUSD = subtotalUSD - discountUSD + shippingUSD;
+
+  // The app sends the total it showed. If prices changed since, ask the customer to confirm the new one.
+  const expected = body?.expectedTotalUSD;
+  if (typeof expected === "number" && Number.isFinite(expected)
+      && Math.round(expected * 100) !== Math.round(totalUSD * 100)) {
+    return NextResponse.json(
+      {
+        error: `Prices have changed since you added these items. Your new total is $${totalUSD.toFixed(2)}. Tap Place order to confirm.`,
+        code: "price_changed",
+        totalUSD,
+      },
+      { status: 409, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
 
   const createdAt = new Date().toISOString();
 
