@@ -38,7 +38,7 @@ import java.util.UUID
 // ── Shared bits ────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun ErrorBox(text: String) {
+internal fun ErrorBox(text: String) {
     Text(text, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x1AEF4444))
         .border(1.dp, Color(0x40EF4444), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
         color = Color(0xFFFECACA), fontSize = 14.sp, lineHeight = 20.sp)

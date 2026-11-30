@@ -260,11 +260,14 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                                 onAddresses = { push(Page("addresses")) },
                                 onSignOut = { scope.launch { account.signOut(); session = null; orders = null; toast = "Signed out" } },
                                 onDelete = {
-                                    val mail = Uri.parse("mailto:$SUPPORT_EMAIL").buildUpon()
-                                        .appendQueryParameter("subject", "Delete my Creative Dimensions account")
-                                        .appendQueryParameter("body", "Please delete my Creative Dimensions account and its data.\n\nAccount email: ${session?.email.orEmpty()}")
-                                        .build()
-                                    if (!openLink(context, mail)) toast = "Email us at $SUPPORT_EMAIL"
+                                    try {
+                                        account.deleteAccount()
+                                        session = null; orders = null; toast = "Your account was deleted"
+                                        null
+                                    } catch (e: CancellationException) { throw e } catch (e: ShopError) {
+                                        if (e.status == 401) { session = null; orders = null }
+                                        e.message
+                                    }
                                 }, onTarget = ::target)
                         }
                     }
@@ -455,9 +458,12 @@ private fun CustomScreen(state: LazyListState, onStart: () -> Unit) {
 
 @Composable
 private fun AccountScreen(state: LazyListState, email: String?, favourites: Int, onSignIn: () -> Unit, onFavourites: () -> Unit,
-    onOrders: () -> Unit, onAddresses: () -> Unit, onSignOut: () -> Unit, onDelete: () -> Unit, onTarget: (String) -> Unit) {
+    onOrders: () -> Unit, onAddresses: () -> Unit, onSignOut: () -> Unit, onDelete: suspend () -> String?, onTarget: (String) -> Unit) {
     val chrome = LocalChrome.current
     var confirmDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
+    val deleteScope = rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = chrome.top + 16.dp,
         bottom = chrome.bottom + 24.dp)) {
         item {
@@ -496,7 +502,7 @@ private fun AccountScreen(state: LazyListState, email: String?, favourites: Int,
         )) }
         if (email != null) item { AccountGroup(listOf(
             Triple(Lucide.ArrowRight, "Sign out", onSignOut),
-            Triple(Lucide.Trash, "Delete my account") { confirmDelete = true },
+            Triple(Lucide.Trash, "Delete my account") { deleteError = null; confirmDelete = true },
         )) }
         item {
             Column(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -507,15 +513,22 @@ private fun AccountScreen(state: LazyListState, email: String?, favourites: Int,
             }
         }
     }
-    if (confirmDelete) SiteSheet({ confirmDelete = false }) {
-        SheetHeader("Delete your account?", "This removes your account, saved addresses and order history.", null) { confirmDelete = false }
+    if (confirmDelete) SiteSheet({ if (!deleting) confirmDelete = false }) {
+        SheetHeader("Delete your account?", "This can’t be undone.", null) { if (!deleting) confirmDelete = false }
         Column(Modifier.padding(20.dp)) {
-            Text("We’ll open an email to $SUPPORT_EMAIL with your request filled in. Send it and we’ll delete your account and confirm by email.",
-                color = CD.w(.65f), fontSize = 14.sp, lineHeight = 20.sp)
-            PrimaryButton("Email my deletion request", Modifier.fillMaxWidth().padding(top = 20.dp), color = Color(0xFFDC2626), ink = Color.White) {
-                confirmDelete = false; onDelete()
+            Text("We’ll delete your sign-in, profile, saved addresses and favourites right away. Orders you already placed stay with " +
+                "Creative Dimensions for our records, no longer linked to an account.", color = CD.w(.65f), fontSize = 14.sp, lineHeight = 20.sp)
+            deleteError?.let { Box(Modifier.padding(top = 16.dp)) { ErrorBox(it) } }
+            PrimaryButton(if (deleting) "Deleting…" else "Delete my account", Modifier.fillMaxWidth().padding(top = 20.dp),
+                color = Color(0xFFDC2626), ink = Color.White) {
+                if (!deleting) deleteScope.launch {
+                    deleting = true; deleteError = null
+                    val error = onDelete()
+                    deleting = false
+                    if (error == null) confirmDelete = false else deleteError = error
+                }
             }
-            SecondaryButton("Keep my account", Modifier.fillMaxWidth().padding(top = 10.dp), fill = CD.w(.06f)) { confirmDelete = false }
+            SecondaryButton("Keep my account", Modifier.fillMaxWidth().padding(top = 10.dp), fill = CD.w(.06f)) { if (!deleting) confirmDelete = false }
         }
     }
 }

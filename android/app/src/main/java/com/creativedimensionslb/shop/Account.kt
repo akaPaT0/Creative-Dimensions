@@ -260,6 +260,13 @@ internal class ShopAccount(context: Context) {
         return parseAddress(reply.json().optJSONObject("address") ?: JSONObject())
     }
 
+    /** Permanently deletes the signed-in account. Past orders stay with the shop, unlinked. */
+    suspend fun deleteAccount() {
+        val reply = api("POST", "/api/account/delete", JSONObject().put("confirm", "DELETE").toString())
+        if (reply.status != 200) throw ShopError(reply.message("Couldn’t delete your account. Please try again."), reply.status)
+        lock.withLock { session = null; store.save(null) }
+    }
+
     /** Looks up one promo code. Public, no sign-in needed. */
     suspend fun promo(code: String): Promo? = withContext(Dispatchers.IO) {
         val reply = call("GET", "$SHOP_ORIGIN/api/promocodes?code=${enc(code.trim().uppercase())}")
