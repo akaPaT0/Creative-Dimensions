@@ -94,6 +94,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     var checkoutAfterSignIn by rememberSaveable { mutableStateOf(false) }
     var googleError by remember { mutableStateOf<String?>(null) }
     var googleBusy by remember { mutableStateOf(false) }
+    var isAdmin by remember { mutableStateOf(false) }
     val account = remember { ShopAccount(context.applicationContext) }
     var session by remember { mutableStateOf(account.session) }
     var orders by remember { mutableStateOf<List<Order>?>(null) }
@@ -128,6 +129,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     }
     LaunchedEffect(session?.userId) {
         if (session != null) account.refreshProfile()?.let { session = it }
+        isAdmin = session != null && account.isAdmin()
     }
     LaunchedEffect(authEvent) {
         val uri = authReturn ?: return@LaunchedEffect
@@ -173,9 +175,10 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         googleBusy = true; googleError = null
         scope.launch {
             try {
-                when (val pick = pickGoogleAccount(context)) {
+                when (val pick = pickGoogleAccount(context, explicit = browserFallback)) {
                     is GooglePick.Picked -> googleSignedIn(account.signInWithGoogle(pick.idToken, pick.rawNonce))
-                    GooglePick.Cancelled -> Unit
+                    GooglePick.Cancelled -> context.getSharedPreferences("shop_google_prompt", android.content.Context.MODE_PRIVATE)
+                        .edit().putLong("dismissed", System.currentTimeMillis()).apply()
                     GooglePick.Unavailable -> if (browserFallback && !openLink(context, Uri.parse(account.googleSignInUrl())))
                         googleError = "Couldn’t open Google sign-in. Install or enable a browser."
                 }
@@ -186,15 +189,13 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         }
     }
     fun askSignIn(reason: String? = null) { signInReason = reason; signIn = true; googleSignIn(browserFallback = false) }
-    // Like the website's Google prompt: offer the phone's Google account once a day while signed out.
+    // Like the website's Google prompt: offer the phone's Google accounts each time the app opens signed out,
+    // unless the customer closed that sheet in the last day.
     LaunchedEffect(Unit) {
         val prefs = context.getSharedPreferences("shop_google_prompt", android.content.Context.MODE_PRIVATE)
-        if (session == null && System.currentTimeMillis() - prefs.getLong("at", 0) > 86_400_000L) {
-            kotlinx.coroutines.delay(1500)
-            if (session == null && !signIn && !checkout) {
-                prefs.edit().putLong("at", System.currentTimeMillis()).apply()
-                googleSignIn(browserFallback = false)
-            }
+        if (session == null && System.currentTimeMillis() - prefs.getLong("dismissed", 0) > 86_400_000L) {
+            kotlinx.coroutines.delay(1200)
+            if (session == null && !signIn && !checkout) googleSignIn(browserFallback = false)
         }
     }
     fun sessionEnded() {
@@ -305,7 +306,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                                     if (q <= 0) next.removeAt(i) else next[i] = next[i].copy(quantity = q.coerceAtMost(MAX_QUANTITY))
                                     saveCart(next)
                                 }, onCheckout = { checkout = true }, onTarget = ::target)
-                            Tab.Account -> AccountScreen(accountState, session?.email, session?.name.orEmpty(), session?.avatar.orEmpty(), likes.size, onSignIn = { askSignIn() },
+                            Tab.Account -> AccountScreen(accountState, session?.email, session?.name.orEmpty(), session?.avatar.orEmpty(), isAdmin, likes.size, onSignIn = { askSignIn() },
                                 onFavourites = { push(Page("favourites")) }, onOrders = ::openOrders,
                                 onAddresses = { push(Page("addresses")) },
                                 onSignOut = { scope.launch { account.signOut(); session = null; orders = null; toast = "Signed out" } },
@@ -517,7 +518,7 @@ private val LEAVE_REASONS = listOf(
 )
 
 @Composable
-private fun AccountScreen(state: LazyListState, email: String?, name: String, avatar: String, favourites: Int, onSignIn: () -> Unit, onFavourites: () -> Unit,
+private fun AccountScreen(state: LazyListState, email: String?, name: String, avatar: String, isAdmin: Boolean, favourites: Int, onSignIn: () -> Unit, onFavourites: () -> Unit,
     onOrders: () -> Unit, onAddresses: () -> Unit, onSignOut: () -> Unit, onDelete: suspend (String?, String) -> String?, onTarget: (String) -> Unit) {
     val chrome = LocalChrome.current
     var confirmDelete by remember { mutableStateOf(false) }
@@ -550,6 +551,9 @@ private fun AccountScreen(state: LazyListState, email: String?, name: String, av
                     fill = CD.w(.06f), radius = 12.dp, vertical = 12.dp, onClick = onSignIn)
             }
         }
+        if (isAdmin) item { AccountGroup(listOf(
+            Triple(Lucide.Shield, "Shop admin") { onTarget("web:/admin") },
+        )) }
         item { AccountGroup(listOfNotNull(
             Triple(Lucide.Package, "My orders", onOrders),
             if (email != null) Triple(Lucide.Home, "Addresses", onAddresses) else null,

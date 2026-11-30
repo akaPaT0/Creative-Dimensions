@@ -8,7 +8,9 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import android.util.Log
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -25,11 +27,13 @@ internal sealed interface GooglePick {
 }
 
 /** Shows the phone's Google accounts in Android's own sign-in sheet. Needs an activity context. */
-internal suspend fun pickGoogleAccount(activity: Context): GooglePick {
+internal suspend fun pickGoogleAccount(activity: Context, explicit: Boolean = false): GooglePick {
     val raw = Base64.encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) },
         Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     val hashed = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
-    val option = GetGoogleIdOption.Builder()
+    // A tap on the Google button shows Google's full sign-in screen; the automatic prompt uses the account sheet.
+    val option = if (explicit) GetSignInWithGoogleOption.Builder(GOOGLE_WEB_CLIENT_ID).setNonce(hashed).build()
+    else GetGoogleIdOption.Builder()
         .setServerClientId(GOOGLE_WEB_CLIENT_ID)
         .setFilterByAuthorizedAccounts(false)
         .setAutoSelectEnabled(false)
@@ -44,10 +48,13 @@ internal suspend fun pickGoogleAccount(activity: Context): GooglePick {
     } catch (e: GetCredentialCancellationException) {
         GooglePick.Cancelled
     } catch (e: NoCredentialException) {
+        Log.w("CDGoogle", "No Google account offered: ${e.type}")
         GooglePick.Unavailable
     } catch (e: GetCredentialException) {
+        Log.w("CDGoogle", "Google picker failed: ${e.type} ${e.errorMessage}")
         GooglePick.Unavailable
     } catch (e: RuntimeException) {
+        Log.w("CDGoogle", "Google picker crashed", e)
         GooglePick.Unavailable
     }
 }

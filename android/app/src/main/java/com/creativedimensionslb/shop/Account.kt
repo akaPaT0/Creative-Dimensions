@@ -324,6 +324,9 @@ internal class ShopAccount(context: Context) {
         }
     }
 
+    /** Whether this account is the shop owner (the server decides). */
+    suspend fun isAdmin(): Boolean = runCatching { api("GET", "/api/admin/me").status == 200 }.getOrDefault(false)
+
     /** Permanently deletes the signed-in account. Past orders stay with the shop, unlinked. */
     suspend fun deleteAccount(reason: String?, details: String) {
         val body = JSONObject().put("confirm", "DELETE").put("source", "android")

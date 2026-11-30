@@ -107,7 +107,8 @@ internal fun HomeScreen(
     val seasons = liveSeasons(products)
     val featured = products?.filter { it.featured }?.take(10)
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = LocalChrome.current.bottom + 32.dp)) {
-        item(key = "hero") { Hero(onQuote, onShop) }
+        // The app's own tabs and Custom screen replace the website's hero buttons.
+        item(key = "top") { Spacer(Modifier.height(LocalChrome.current.top - 24.dp)) }
         if (offline) item(key = "offline") { OfflineBar(onRetry, Modifier.padding(16.dp, 24.dp, 16.dp, 0.dp)) }
         if (seasons.isNotEmpty()) item(key = "season") { SeasonalSection(seasons, products, onCategory) }
         else {
@@ -134,43 +135,6 @@ internal fun HomeScreen(
         item(key = "socials") {
             SocialCards({ onTarget("link:$it") }, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
         }
-    }
-}
-
-@Composable
-private fun Hero(onQuote: () -> Unit, onShop: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = LocalChrome.current.top + 40.dp, start = 16.dp, end = 16.dp)
-        .drawBehind {
-            val c = Offset(size.width / 2, -12.dp.toPx() + 96.dp.toPx())
-            drawCircle(HeadlineGlow, 190.dp.toPx(), c)
-        }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Custom 3D Prints", fontSize = 36.sp, lineHeight = 39.sp, fontWeight = FontWeight.ExtraBold,
-            letterSpacing = Tight, maxLines = 1, softWrap = false)
-        Text("Made Different", Modifier.padding(top = 4.dp), style = TextStyle(brush = CD.HeadlineGradient, fontFamily = Geist,
-            fontSize = 36.sp, lineHeight = 39.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = Tight))
-        Text("Custom parts, prototypes, props and business pieces, designed and printed in-house in Lebanon. Send us your idea or file and we’ll quote it.",
-            Modifier.padding(top = 16.dp).widthIn(max = 448.dp), color = CD.w(.7f), fontSize = 14.sp, lineHeight = 22.75.sp,
-            textAlign = TextAlign.Center)
-        FlowRow(Modifier.padding(top = 32.dp), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            PrimaryButton("Get a Quote", onClick = onQuote)
-            SecondaryButton("Browse Shop", horizontal = 32.dp, onClick = onShop)
-        }
-        FlowRow(Modifier.padding(top = 32.dp), horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Perk(Lucide.FileUp, "Send a file, photo or sketch")
-            Perk(Lucide.Palette, "Pick your colours")
-            Perk(Lucide.Truck, "Delivery across Lebanon")
-        }
-    }
-}
-
-@Composable
-private fun Perk(icon: ImageVector, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(16.dp), tint = CD.Clay)
-        Spacer(Modifier.width(8.dp))
-        Text(text, color = CD.w(.6f), fontSize = 12.sp, lineHeight = 16.sp)
     }
 }
 
