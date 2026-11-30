@@ -21,19 +21,18 @@ class NativeShopActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         updates = AppUpdates(this)
-        if (savedInstanceState == null) updates.check()
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
         if (savedInstanceState == null) { handleShortcut(intent); handleAuthReturn(intent) }
         val shop = ShopData(applicationContext)
         CatalogPhotos.install()
         val photos = CatalogPhotos(assets)
-        setContent { CreativeShop(shop, photos, shortcut, shortcutEvent, authReturn, authEvent) }
+        setContent { CreativeShop(shop, photos, shortcut, shortcutEvent, authReturn, authEvent, onUpdate = { updates.openUpdate() }) }
     }
 
     override fun onResume() {
         super.onResume()
-        updates.resume()
+        updates.onResume()
     }
 
     override fun onNewIntent(intent: Intent) {

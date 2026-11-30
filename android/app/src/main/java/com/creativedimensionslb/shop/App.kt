@@ -74,7 +74,7 @@ internal data class Page(val kind: String, val arg: String = "")
 
 @Composable
 internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: String?, shortcutEvent: Int, authReturn: Uri? = null,
-    authEvent: Int = 0) {
+    authEvent: Int = 0, onUpdate: () -> Unit = {}) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -366,6 +366,18 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                     }
                 }
 
+                // A newer version is on Google Play.
+                AnimatedVisibility(updateOffered && toast == null, Modifier.align(Alignment.BottomCenter).padding(bottom = chrome.bottom + 12.dp),
+                    enter = slideInVertically { it / 2 } + fadeIn(), exit = fadeOut()) {
+                    Row(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(CD.CardSolid)
+                        .border(1.dp, CD.Clay.copy(alpha = .5f), RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Lucide.Sparkles, null, Modifier.size(16.dp), tint = CD.Clay)
+                        Text("A new version is available", Modifier.padding(start = 8.dp, end = 12.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("Update", Modifier.press(onUpdate).padding(horizontal = 10.dp, vertical = 8.dp), color = CD.Clay,
+                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 AnimatedVisibility(toast != null, Modifier.align(Alignment.BottomCenter).padding(bottom = chrome.bottom + 12.dp),
                     enter = slideInVertically { it / 2 } + fadeIn(), exit = fadeOut()) {
                     val message = toast ?: ""
