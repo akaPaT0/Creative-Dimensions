@@ -11,8 +11,8 @@ android {
         applicationId = "com.creativedimensionslb.shop"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.5.7-beta"
+        versionCode = 13
+        versionName = "0.5.8-beta"
     }
 
     buildFeatures {

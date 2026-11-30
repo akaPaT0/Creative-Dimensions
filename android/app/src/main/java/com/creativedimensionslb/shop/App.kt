@@ -319,11 +319,11 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                             Tab.Account -> AccountScreen(accountState, session?.email, session?.name.orEmpty(), session?.avatar.orEmpty(), isAdmin, likes.size, onSignIn = { askSignIn() },
                                 onFavourites = { push(Page("favourites")) }, onOrders = ::openOrders,
                                 onAddresses = { push(Page("addresses")) },
-                                onSignOut = { scope.launch { account.signOut(); session = null; orders = null; toast = "Signed out" } },
+                                onSignOut = { scope.launch { account.signOut(); forgetGoogleAutoSignIn(context); session = null; orders = null; toast = "Signed out" } },
                                 onDelete = { reason, details ->
                                     try {
                                         account.deleteAccount(reason, details)
-                                        session = null; orders = null; toast = "Your account was deleted"
+                                        session = null; orders = null; toast = "Your account was deleted"; forgetGoogleAutoSignIn(context)
                                         null
                                     } catch (e: CancellationException) { throw e } catch (e: ShopError) {
                                         if (e.status == 401) { session = null; orders = null }
