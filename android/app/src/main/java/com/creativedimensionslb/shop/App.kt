@@ -579,6 +579,10 @@ private fun AccountScreen(state: LazyListState, email: String?, name: String, av
                     fontSize = 15.sp))
                 Text("Designed with taste. Printed with precision.", Modifier.padding(top = 4.dp), color = CD.w(.4f), fontSize = 12.sp)
                 Text("Version ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 4.dp), color = CD.w(.25f), fontSize = 11.sp)
+                lastGoogleIssue?.takeIf { BuildConfig.VERSION_NAME.contains("beta") }?.let {
+                    Text("Google prompt: $it", Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp), color = CD.w(.3f),
+                        fontSize = 10.sp, lineHeight = 13.sp, textAlign = TextAlign.Center)
+                }
             }
         }
     }

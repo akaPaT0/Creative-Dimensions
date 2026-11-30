@@ -108,7 +108,7 @@ internal fun HomeScreen(
     val featured = products?.filter { it.featured }?.take(10)
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = LocalChrome.current.bottom + 32.dp)) {
         // The app's own tabs and Custom screen replace the website's hero buttons.
-        item(key = "top") { Spacer(Modifier.height(LocalChrome.current.top - 24.dp)) }
+        item(key = "top") { Spacer(Modifier.height(LocalChrome.current.top - 8.dp)) }
         if (offline) item(key = "offline") { OfflineBar(onRetry, Modifier.padding(16.dp, 24.dp, 16.dp, 0.dp)) }
         if (seasons.isNotEmpty()) item(key = "season") { SeasonalSection(seasons, products, onCategory) }
         else {
@@ -119,7 +119,7 @@ internal fun HomeScreen(
             }
         }
         if (featured == null || featured.isNotEmpty()) item(key = "featured") {
-            Column(Modifier.padding(top = 80.dp)) {
+            Column(Modifier.padding(top = 24.dp)) {
                 SectionHeader("Featured", "Our most-loved prints right now", "See all", Modifier.padding(horizontal = 16.dp), onShop)
                 ProductCarousel(featured) { categoryLabel(it.category) }
             }
@@ -142,7 +142,7 @@ internal fun HomeScreen(
 private fun SeasonalSection(seasons: List<Season>, products: List<Product>?, onCategory: (String) -> Unit) {
     var active by rememberSaveable { mutableStateOf(seasons.first().key) }
     val season = seasons.firstOrNull { it.key == active } ?: seasons.first()
-    Box(Modifier.fillMaxWidth().padding(top = 56.dp)) {
+    Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
         AnimatedContent(season, Modifier.padding(top = if (seasons.size > 1) 22.dp else 0.dp),
             transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "season") { s ->
             SeasonDrop(s, products, onCategory)
@@ -210,7 +210,7 @@ private fun SeasonDrop(season: Season, products: List<Product>?, onCategory: (St
             }
             Text(season.blurb, Modifier.padding(top = 24.dp).widthIn(max = 576.dp), color = CD.w(.65f), fontSize = 14.sp,
                 lineHeight = 22.75.sp, textAlign = TextAlign.Center)
-            PrimaryButton(season.cta, Modifier.padding(top = 20.dp, bottom = 64.dp), color = season.button, ink = season.buttonInk) {
+            PrimaryButton(season.cta, Modifier.padding(top = 20.dp, bottom = 28.dp), color = season.button, ink = season.buttonInk) {
                 onCategory(season.category)
             }
         }
