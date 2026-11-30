@@ -4,6 +4,8 @@ import { supabaseAdmin } from "@/app/lib/supabase/admin";
 import { PUBLIC_ASSET_BUCKET } from "@/app/lib/supabase/storage";
 import { enforceRateLimits, getClientIp } from "@/app/lib/security/rate-limiter";
 import { readBoundedBody } from "@/app/lib/security/request-body";
+import { telegramNotify } from "@/app/lib/telegram";
+import { DELETION_DETAILS_MAX, deletionReasonLabel } from "@/app/lib/deletion-reasons";
 
 const SUPPORT_EMAIL = "support@creativedimensionslb.com";
 const noStore = { "Cache-Control": "no-store" };
@@ -44,14 +46,22 @@ export async function POST(req: Request) {
   );
   if (limited) return limited;
 
-  const raw = await readBoundedBody(req, 1024);
-  let confirm = "";
+  const raw = await readBoundedBody(req, 4096);
+  let body: Record<string, unknown> = {};
   try {
-    confirm = raw ? String(JSON.parse(new TextDecoder().decode(raw))?.confirm ?? "") : "";
+    const parsed = raw ? JSON.parse(new TextDecoder().decode(raw)) : null;
+    if (parsed && typeof parsed === "object") body = parsed;
   } catch {
     // Treated as unconfirmed below.
   }
-  if (confirm !== "DELETE") return reply({ error: "Confirm the deletion to continue." }, 400);
+  if (body.confirm !== "DELETE") return reply({ error: "Confirm the deletion to continue." }, 400);
+  const reasonId = typeof body.reason === "string" ? body.reason : "";
+  const reason = reasonId ? deletionReasonLabel(reasonId) : "";
+  if (reasonId && !reason) return reply({ error: "Choose one of the listed reasons." }, 400);
+  const details = typeof body.details === "string"
+    // Plain text only: drop control characters and keep it short.
+    ? body.details.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "").trim().slice(0, DELETION_DETAILS_MAX)
+    : "";
 
   if (isShopAdmin(auth.user)) {
     return reply({ error: "The shop owner account can't be deleted here." }, 403);
@@ -74,6 +84,14 @@ export async function POST(req: Request) {
   } catch (error) {
     console.error("Account deletion failed:", error);
     return reply({ error: `Something went wrong. Please try again or email ${SUPPORT_EMAIL}.` }, 500);
+  }
+
+  // Anonymous feedback for the owner. The account is gone, so no name or email is included.
+  if (reason || details) {
+    const source = body.source === "android" ? "Android app" : "Website";
+    const message = ["A customer deleted their account", `Reason: ${reason || "Not given"}`,
+      details ? `Comment: ${details}` : "", `From: ${source}`].filter(Boolean).join("\n");
+    await telegramNotify(message).catch((error) => console.error("Deletion feedback not sent:", error));
   }
 
   const res = reply({ ok: true });
