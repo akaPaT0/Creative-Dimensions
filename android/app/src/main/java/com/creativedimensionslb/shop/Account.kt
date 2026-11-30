@@ -1,0 +1,348 @@
+package com.creativedimensionslb.shop
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.security.KeyStore
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import javax.net.ssl.HttpsURLConnection
+import kotlin.math.roundToLong
+
+// The shop's Supabase project. The publishable key is the same public key the website ships to every browser.
+private const val AUTH_ORIGIN = "https://ypevaawhxhupjxjgkwdp.supabase.co"
+private const val PUBLISHABLE_KEY = "sb_publishable_N2bMYifw_3VrV6DCeusSOA_GlNxq4mU"
+private const val MAX_RESPONSE_BYTES = 4_000_000
+
+/** Thrown with a message that can be shown to the customer as is. */
+internal class ShopError(message: String, val status: Int = 0) : Exception(message)
+
+internal data class Session(val accessToken: String, val refreshToken: String, val expiresAt: Long, val userId: String, val email: String)
+
+internal data class Address(
+    val id: String = "", val label: String = "", val fullName: String = "", val phone: String = "",
+    val line1: String = "", val line2: String = "", val city: String = "", val state: String = "",
+    val postalCode: String = "", val country: String = "LB", val isDefault: Boolean = false,
+) {
+    fun oneLine() = listOf(line1, line2, city, state).filter { it.isNotBlank() }.joinToString(", ")
+}
+
+internal data class OrderItem(val productId: String, val name: String, val quantity: Int, val unitCents: Long, val lineCents: Long,
+    val photo: String?, val details: String)
+
+internal data class TrackingEvent(val status: String, val at: String, val note: String)
+
+internal data class Order(
+    val id: String, val number: String, val status: String, val createdAt: String,
+    val subtotalCents: Long, val discountCents: Long, val shippingCents: Long, val totalCents: Long,
+    val promoCode: String, val invoiceNumber: String, val paymentStatus: String,
+    val address: Address, val items: List<OrderItem>, val tracking: List<TrackingEvent>,
+)
+
+internal data class Promo(val code: String, val label: String, val type: String, val value: Double, val minSubtotal: Double,
+    val maxDiscount: Double) {
+    /** Same rule as app/lib/promocodes.ts. The server recalculates it on checkout. */
+    fun apply(subtotalCents: Long, shippingCents: Long): Pair<Long, Long> {
+        if (minSubtotal > 0 && subtotalCents < (minSubtotal * 100).roundToLong()) {
+            throw ShopError("This code needs a subtotal of at least $${minSubtotal.clean()}.")
+        }
+        if (type == "free_shipping") return 0L to 0L
+        var discount = if (type == "percent") subtotalCents * value / 100.0 else value * 100
+        discount = discount.coerceIn(0.0, subtotalCents.toDouble())
+        if (maxDiscount > 0) discount = minOf(discount, maxDiscount * 100)
+        return discount.roundToLong() to shippingCents
+    }
+}
+
+private fun Double.clean() = if (this % 1.0 == 0.0) toLong().toString() else "%.2f".format(this)
+
+/** Keeps the sign-in tokens encrypted with a key that never leaves this phone's keystore. */
+private class SessionStore(context: Context) {
+    private val prefs = context.getSharedPreferences("shop_session", Context.MODE_PRIVATE)
+
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getEntry("cd_session", null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder("cd_session", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256).build())
+        }.generateKey()
+    }
+
+    fun load(): Session? = runCatching {
+        val sealed = prefs.getString("v1", null) ?: return null
+        val bytes = Base64.decode(sealed, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+        val json = JSONObject(String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8))
+        Session(json.getString("a"), json.getString("r"), json.getLong("e"), json.getString("u"), json.optString("m"))
+    }.getOrElse { prefs.edit().remove("v1").apply(); null }
+
+    fun save(session: Session?) {
+        if (session == null) { prefs.edit().remove("v1").apply(); return }
+        val json = JSONObject().put("a", session.accessToken).put("r", session.refreshToken).put("e", session.expiresAt)
+            .put("u", session.userId).put("m", session.email).toString()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val sealed = cipher.iv + cipher.doFinal(json.toByteArray(Charsets.UTF_8))
+        prefs.edit().putString("v1", Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
+    }
+}
+
+private class Reply(val status: Int, val body: String) {
+    fun json(): JSONObject = runCatching { JSONObject(body) }.getOrDefault(JSONObject())
+    fun message(fallback: String): String {
+        val j = json()
+        return listOf("error_description", "msg", "message", "error").firstNotNullOfOrNull { k ->
+            j.optString(k).takeIf { it.isNotBlank() && it.length < 240 }
+        } ?: fallback
+    }
+}
+
+private fun call(method: String, url: String, headers: Map<String, String> = emptyMap(), body: String? = null): Reply {
+    val connection = URL(url).openConnection() as HttpsURLConnection
+    try {
+        connection.requestMethod = method
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 20_000
+        connection.setRequestProperty("Accept", "application/json")
+        headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
+        if (body != null) {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        }
+        val status = connection.responseCode
+        val stream = if (status in 200..399) connection.inputStream else connection.errorStream
+        val text = stream?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                if (out.size() + read > MAX_RESPONSE_BYTES) throw IOException("Response too large")
+                out.write(buffer, 0, read)
+            }
+            out.toString("UTF-8")
+        }.orEmpty()
+        return Reply(status, text)
+    } catch (e: IOException) {
+        throw ShopError("You’re offline or the shop isn’t reachable. Check your connection and try again.")
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
+
+/** Sign-in with the same Creative Dimensions account as the website, and the shop's account APIs. */
+internal class ShopAccount(context: Context) {
+    private val store = SessionStore(context)
+    private val lock = Mutex()
+    @Volatile var session: Session? = store.load(); private set
+
+    private fun authHeaders() = mapOf("apikey" to PUBLISHABLE_KEY)
+
+    private fun sessionFrom(reply: Reply): Session {
+        val j = reply.json()
+        val access = j.optString("access_token")
+        val refresh = j.optString("refresh_token")
+        val user = j.optJSONObject("user")
+        if (access.isBlank() || refresh.isBlank() || user == null) throw ShopError("Sign-in failed. Please try again.")
+        val expiresIn = j.optLong("expires_in", 3600)
+        return Session(access, refresh, System.currentTimeMillis() + expiresIn * 1000, user.optString("id"), user.optString("email"))
+    }
+
+    private fun authMessage(reply: Reply, fallback: String): String {
+        val code = reply.json().optString("error_code")
+        return when {
+            code == "invalid_credentials" -> "That email and password don’t match an account."
+            code == "email_not_confirmed" -> "Confirm your email first. We sent you a link when you signed up."
+            code == "user_already_exists" -> "An account with this email already exists. Sign in instead."
+            code == "weak_password" -> reply.message("Choose a stronger password.")
+            reply.status == 429 || code == "over_request_rate_limit" || code == "over_email_send_rate_limit" ->
+                "Too many attempts. Wait a few minutes and try again."
+            else -> reply.message(fallback)
+        }
+    }
+
+    suspend fun signIn(email: String, password: String): Session = withContext(Dispatchers.IO) {
+        val reply = call("POST", "$AUTH_ORIGIN/auth/v1/token?grant_type=password", authHeaders(),
+            JSONObject().put("email", email.trim().lowercase()).put("password", password).toString())
+        if (reply.status != 200) throw ShopError(authMessage(reply, "Couldn’t sign in. Please try again."), reply.status)
+        sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
+    }
+
+    /** Creates the account. Returns true when the email still needs confirming (the shop requires it). */
+    suspend fun signUp(email: String, password: String): Boolean = withContext(Dispatchers.IO) {
+        val redirect = enc("$SHOP_ORIGIN/sign-in")
+        val reply = call("POST", "$AUTH_ORIGIN/auth/v1/signup?redirect_to=$redirect", authHeaders(),
+            JSONObject().put("email", email.trim().lowercase()).put("password", password).toString())
+        if (reply.status !in 200..299) throw ShopError(authMessage(reply, "Couldn’t create the account. Please try again."), reply.status)
+        val j = reply.json()
+        if (j.has("access_token")) {
+            sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
+            false
+        } else true
+    }
+
+    suspend fun signOut() = withContext(Dispatchers.IO) {
+        val current = session
+        lock.withLock { session = null; store.save(null) }
+        if (current != null) runCatching {
+            call("POST", "$AUTH_ORIGIN/auth/v1/logout?scope=local", authHeaders() + ("Authorization" to "Bearer ${current.accessToken}"))
+        }
+        Unit
+    }
+
+    /** A valid access token, refreshed when it's about to expire. Signs out if the refresh token was revoked. */
+    private suspend fun token(force: Boolean = false): String = lock.withLock {
+        val current = session ?: throw ShopError("Sign in to continue.", 401)
+        if (!force && current.expiresAt - System.currentTimeMillis() > 60_000) return current.accessToken
+        val reply = call("POST", "$AUTH_ORIGIN/auth/v1/token?grant_type=refresh_token", authHeaders(),
+            JSONObject().put("refresh_token", current.refreshToken).toString())
+        if (reply.status in 400..499) {
+            session = null; store.save(null)
+            throw ShopError("Your session ended. Please sign in again.", 401)
+        }
+        if (reply.status != 200) throw ShopError("Couldn’t reach your account. Please try again.", reply.status)
+        val next = sessionFrom(reply)
+        session = next; store.save(next)
+        next.accessToken
+    }
+
+    private suspend fun api(method: String, path: String, body: String? = null, extra: Map<String, String> = emptyMap()): Reply =
+        withContext(Dispatchers.IO) {
+            var reply = call(method, SHOP_ORIGIN + path, extra + ("Authorization" to "Bearer ${token()}"), body)
+            if (reply.status == 401) reply = call(method, SHOP_ORIGIN + path, extra + ("Authorization" to "Bearer ${token(force = true)}"), body)
+            if (reply.status == 401) {
+                lock.withLock { session = null; store.save(null) }
+                throw ShopError("Your session ended. Please sign in again.", 401)
+            }
+            reply
+        }
+
+    suspend fun orders(): List<Order> {
+        val reply = api("GET", "/api/orders")
+        if (reply.status != 200) throw ShopError(reply.message("Couldn’t load your orders. Please try again."), reply.status)
+        return reply.json().optJSONArray("orders").objects().map(::parseOrder)
+    }
+
+    suspend fun addresses(): List<Address> {
+        val reply = api("GET", "/api/addresses")
+        if (reply.status != 200) throw ShopError(reply.message("Couldn’t load your addresses."), reply.status)
+        return reply.json().optJSONArray("addresses").objects().map(::parseAddress)
+    }
+
+    suspend fun saveAddress(address: Address): Address {
+        val body = JSONObject().put("label", address.label).put("fullName", address.fullName).put("phone", address.phone)
+            .put("line1", address.line1).put("line2", address.line2).put("city", address.city).put("state", address.state)
+            .put("postalCode", address.postalCode).put("country", address.country).put("isDefault", address.isDefault)
+        if (address.id.isNotBlank()) body.put("id", address.id)
+        val reply = api(if (address.id.isBlank()) "POST" else "PUT", "/api/addresses", body.toString())
+        if (reply.status != 200) throw ShopError(reply.message("Couldn’t save this address."), reply.status)
+        return parseAddress(reply.json().optJSONObject("address") ?: JSONObject())
+    }
+
+    /** Looks up one promo code. Public, no sign-in needed. */
+    suspend fun promo(code: String): Promo? = withContext(Dispatchers.IO) {
+        val reply = call("GET", "$SHOP_ORIGIN/api/promocodes?code=${enc(code.trim().uppercase())}")
+        if (reply.status != 200) throw ShopError(reply.message("Promo codes are unavailable right now."), reply.status)
+        reply.json().optJSONArray("promos").objects().firstOrNull()?.let {
+            Promo(it.optString("code"), it.optString("label"), it.optString("type"), it.optDouble("value", 0.0),
+                it.optDouble("minSubtotal", 0.0), it.optDouble("maxDiscount", 0.0))
+        }
+    }
+
+    /**
+     * Places the order through the website's checkout. Prices, options and promo are recalculated on the server.
+     * [key] stays the same across retries of one checkout so a resend never creates a second order.
+     */
+    suspend fun placeOrder(key: UUID, lines: List<CartLine>, products: List<Product>, addressId: String, promoCode: String): Order {
+        val items = JSONArray()
+        lines.forEach { line ->
+            val product = products.firstOrNull { it.id == line.productId }
+            val item = JSONObject().put("productId", line.productId).put("quantity", line.quantity)
+            val colour = product?.colours?.firstOrNull { it.label == line.colour }
+            val customization = JSONObject()
+            if (colour != null) {
+                // Same shape as variantCustomization() in app/lib/product-variants.ts.
+                customization.put("summary", "Colour: ${colour.label}").put("slots", JSONArray().put(JSONObject()
+                    .put("slot", "colour").put("label", "Colour").put("filamentId", "variant:${colour.label.lowercase()}")
+                    .put("filamentLabel", colour.label).put("colorValue", colour.hex)))
+                colour.photos.firstOrNull()?.let { item.put("previewImageUrl", it) }
+            } else customization.put("summary", "").put("slots", JSONArray())
+            if (line.option.isNotBlank()) customization.put("option", JSONObject().put("label", line.option))
+            if (line.personalization.isNotBlank() && product?.personalization != null) {
+                customization.put("personalization", JSONObject().put("label", product.personalization.label).put("text", line.personalization))
+            }
+            if (colour != null || line.option.isNotBlank() || customization.has("personalization")) item.put("customization", customization)
+            items.put(item)
+        }
+        val body = JSONObject().put("items", items).put("addressId", addressId)
+        if (promoCode.isNotBlank()) body.put("promoCode", promoCode)
+        val reply = api("POST", "/api/orders", body.toString(), mapOf("Idempotency-Key" to key.toString()))
+        if (reply.status != 200) throw ShopError(reply.message("Couldn’t place the order. Please try again."), reply.status)
+        val order = reply.json().optJSONObject("order") ?: throw ShopError("The order went through but couldn’t be shown. Check My orders.")
+        return parseOrder(order)
+    }
+}
+
+private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+private fun cents(value: Double) = (value * 100).roundToLong()
+
+private fun parseAddress(j: JSONObject) = Address(
+    j.optString("id"), j.optString("label"), j.optString("fullName"), j.optString("phone"), j.optString("line1"), j.optString("line2"),
+    j.optString("city"), j.optString("state"), j.optString("postalCode"), j.optString("country").ifBlank { "LB" }, j.optBoolean("isDefault"),
+)
+
+private fun parseOrder(j: JSONObject): Order {
+    val invoice = j.optJSONObject("invoice") ?: JSONObject()
+    return Order(
+        id = j.optString("id"), number = j.optString("orderNumber"), status = j.optString("status", "pending"),
+        createdAt = j.optString("createdAt"), subtotalCents = cents(j.optDouble("subtotalUSD", 0.0)),
+        discountCents = cents(j.optDouble("discountUSD", 0.0)), shippingCents = cents(j.optDouble("shippingUSD", 0.0)),
+        totalCents = cents(j.optDouble("totalUSD", 0.0)), promoCode = j.optString("promoCode"),
+        invoiceNumber = invoice.optString("invoiceNumber"), paymentStatus = invoice.optString("paymentStatus", "pending"),
+        address = parseAddress(j.optJSONObject("address") ?: JSONObject()),
+        items = j.optJSONArray("items").objects().map { i ->
+            val details = listOfNotNull(i.optString("customizationSummary").takeIf { it.isNotBlank() }).joinToString(" · ")
+            OrderItem(i.optString("productId"), i.optString("name"), i.optInt("quantity", 1), cents(i.optDouble("unitPriceUSD", 0.0)),
+                cents(i.optDouble("lineTotalUSD", 0.0)), i.optString("previewImageUrl").takeIf { it.startsWith("https://") }, details)
+        },
+        tracking = j.optJSONArray("trackingHistory").objects().map {
+            TrackingEvent(it.optString("status"), it.optString("at"), it.optString("note"))
+        },
+    )
+}
+
+internal val OrderSteps = listOf("pending" to "Placed", "confirmed" to "Confirmed", "processing" to "Printing",
+    "shipped" to "Shipped", "delivered" to "Delivered")
+
+internal fun statusLabel(status: String): String {
+    val key = status.lowercase()
+    if (key == "cancelled") return "Cancelled"
+    return OrderSteps.firstOrNull { it.first == key }?.second ?: key.replaceFirstChar { it.uppercase() }.ifBlank { "Update" }
+}
+
+internal fun orderDate(iso: String): String = runCatching {
+    val instant = java.time.Instant.parse(iso)
+    java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(java.time.ZoneId.systemDefault()).format(instant)
+}.getOrDefault(iso)

@@ -376,3 +376,4 @@ internal fun BackToTop(visible: Boolean, modifier: Modifier, onClick: () -> Unit
 
 internal const val WHATSAPP = "https://wa.me/96170304007"
 internal const val INSTAGRAM = "https://instagram.com/creativedimensions.lb"
+internal const val SUPPORT_EMAIL = "support@creativedimensionslb.com"

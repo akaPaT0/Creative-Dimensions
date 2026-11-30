@@ -1,5 +1,21 @@
 # Worklog
 
+## 2026-11-30 - Native sign-in, checkout and order history (Beta 0.5.0)
+
+- After the security rollout went live (server checkout RPC, rate limits, private customer files), the app now uses the same account and APIs as the website. `Account.kt` signs in with Supabase Auth email/password (the site's public publishable key), keeps the session encrypted with an Android Keystore AES-GCM key, refreshes tokens, and calls `/api/addresses`, `/api/orders` (with a per-checkout `Idempotency-Key`) and `/api/promocodes` with a Bearer token. Cart lines are sent in the website's `customization` shape (colour slot, option, personalization); the server recalculates prices and promo.
+- `AccountUi.kt`: sign-in / create account sheet (email confirmation required by the project), checkout sheet with saved address picker, add/edit address, promo code, totals and an order-placed screen, My orders list, order detail with progress, items, totals, delivery and updates, and saved addresses. Signed-out checkout offers sign-in or the old WhatsApp handoff. Account tab shows the signed-in email, orders, addresses, sign out and a deletion request (email to support).
+- Verified on the API 36 emulator: signed-out account, sign-in sheet, a wrong-password attempt against live Supabase Auth (clear error), signed-out checkout and sign-in prompts, no crashes. Not tested: signed-in flows (addresses, placing an order, order list), because that needs a real account and a real order would notify Telegram. Forgot password opens the website, since its reset endpoint requires Turnstile.
+
+## 2026-11-30 - Attach the first ten Alpha testers
+
+- Patrick supplied ten Google-account addresses for the initial closed test. Created `Creative Dimensions Alpha` and saved it on the Alpha track. Play Console showed the selected list with ten entries and the opt-in link disabled pending publication. Tester addresses remain in Play Console. No review was submitted and no invitations were sent.
+
+## 2026-11-29 - Stage Creative Dimensions for Google Play closed testing
+
+- Patrick requested Play Console setup with the 0.4.0 signed bundle and supplied store assets, then asked to add tester emails later. Created the free English app, verified package availability, applied the listing text and eight graphics, and saved the Shopping category, House & home tag, public contacts and policy forms. IARC generated Everyone and PEGI 3. The graphics declaration follows Patrick's confirmation.
+- Play Console accepted the AAB, version code 4 and target SDK 36. Configured Lebanon on Closed testing – Alpha and verified that `0.4.0 (4)` appears in Publishing overview under changes not submitted for review. Left Chrome on the Alpha Testers tab.
+- Next: add the tester list, add the Android disclosure to the linked privacy policy, and send for review. The tester eligibility period has not started.
+
 ## 2026-11-29 - Prepare the Google Play closed test
 
 - Patrick chose to start the Play closed test before building sign-in, so the 14-day, 12-tester requirement for new personal accounts runs in parallel. Created a separate Play upload key (PKCS12, password DPAPI-encrypted, under `%LOCALAPPDATA%\CreativeDimensions\AndroidSigning\PlayUpload`, outside the repo) and signed `app-release.aab` (0.4.0-beta, version code 4, 8.2 MB). Certificate SHA-256 `B4:E0:9A:53:45:5D:99:85:01:8F:30:5B:19:72:D5:BC:E0:96:0C:0B:58:BE:9F:EE:90:5E:56:89:3E:C8:64:C0`.

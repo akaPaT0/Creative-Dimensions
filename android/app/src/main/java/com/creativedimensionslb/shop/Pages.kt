@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -342,7 +344,7 @@ private fun ContactRow(icon: ImageVector, label: String, detail: String, iconBg:
 private val projectTypes = listOf("Custom part / prototype", "Business / branded", "Prop / cosplay", "Gift / personal", "Other")
 
 @Composable
-private fun SiteSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun SiteSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismiss, sheetState = state, containerColor = CD.Sheet, scrimColor = Color.Black.copy(alpha = .75f),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), dragHandle = null, contentWindowInsets = { WindowInsets(0) }) {
@@ -352,7 +354,7 @@ private fun SiteSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.()
 }
 
 @Composable
-private fun SheetHeader(title: String, subtitle: String, context: String?, onClose: () -> Unit) {
+internal fun SheetHeader(title: String, subtitle: String, context: String?, onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth().drawBehind {
         drawLine(CD.w(.07f), Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
     }.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 14.dp)) {
@@ -371,12 +373,12 @@ private fun SheetHeader(title: String, subtitle: String, context: String?, onClo
 }
 
 @Composable
-private fun FieldLabel(text: String) =
+internal fun FieldLabel(text: String) =
     Text(text.uppercase(), color = CD.w(.55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .6.sp)
 
 @Composable
-private fun SheetInput(value: String, onValue: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
-    minHeight: Int = 0, number: Boolean = false) {
+internal fun SheetInput(value: String, onValue: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
+    minHeight: Int = 0, number: Boolean = false, keyboard: KeyboardType? = null, password: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
     Box(modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = minHeight.dp).clip(RoundedCornerShape(12.dp))
         .background(CD.w(if (focused) .06f else .04f)).border(1.dp, if (focused) CD.Clay.copy(alpha = .6f) else CD.w(.12f), RoundedCornerShape(12.dp))
@@ -385,7 +387,13 @@ private fun SheetInput(value: String, onValue: (String) -> Unit, placeholder: St
         BasicTextField(value, onValue, Modifier.fillMaxWidth().onFocus { focused = it }, singleLine = minHeight == 0,
             textStyle = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp, fontFamily = Geist),
             cursorBrush = SolidColor(CD.Clay),
-            keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default)
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = when {
+                password -> KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
+                keyboard != null -> KeyboardOptions(keyboardType = keyboard, autoCorrectEnabled = keyboard != KeyboardType.Email)
+                number -> KeyboardOptions(keyboardType = KeyboardType.Number)
+                else -> KeyboardOptions.Default
+            })
     }
 }
 
@@ -483,49 +491,5 @@ internal fun orderMessage(lines: List<CartLine>): String {
         appendLine("Subtotal: ${usd(subtotal)}")
         appendLine("Delivery (Lebanon): ${usd(DELIVERY_CENTS)}")
         append("*Total: ${usd(subtotal + DELIVERY_CENTS)}*")
-    }
-}
-
-@Composable
-internal fun CheckoutSheet(lines: List<CartLine>, onSend: (String) -> Boolean, onDismiss: () -> Unit) {
-    var error by remember { mutableStateOf(false) }
-    SiteSheet(onDismiss) {
-        SheetHeader("Place your order", "We’ll confirm delivery and payment with you on WhatsApp.", null, onDismiss)
-        Column(Modifier.padding(20.dp)) {
-            lines.forEach { l ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Text("${l.quantity}× ${l.name}", Modifier.weight(1f), color = CD.w(.8f), fontSize = 14.sp, maxLines = 1)
-                    Text(usd(l.cents * l.quantity), color = CD.w(.8f), fontSize = 14.sp)
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp).drawBehind {
-                drawLine(CD.w(.1f), Offset.Zero, Offset(size.width, 0f), 1.dp.toPx())
-            }.padding(top = 12.dp)) {
-                Text("Total with delivery", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text(usd(lines.sumOf { it.cents * it.quantity } + DELIVERY_CENTS), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-            }
-            Text("In-app card checkout and order tracking come with sign-in in the next beta. For now your order goes straight to us on WhatsApp.",
-                Modifier.padding(top = 16.dp), color = CD.w(.5f), fontSize = 13.sp, lineHeight = 19.sp)
-            if (error) Text("Couldn’t open WhatsApp on this phone.", Modifier.padding(top = 8.dp), color = CD.Clay, fontSize = 13.sp)
-            PrimaryButton("Send order on WhatsApp", Modifier.fillMaxWidth().padding(top = 16.dp), color = CD.WhatsApp,
-                ink = CD.WhatsAppInk, icon = Lucide.Message) { if (onSend(orderMessage(lines))) onDismiss() else error = true }
-        }
-    }
-}
-
-@Composable
-internal fun SignInSheet(onWhatsApp: () -> Unit, onDismiss: () -> Unit) {
-    SiteSheet(onDismiss) {
-        SheetHeader("Your account", "Same Creative Dimensions account as the website.", null, onDismiss)
-        Column(Modifier.padding(20.dp)) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(CD.Clay.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
-                Icon(Lucide.User, null, Modifier.size(24.dp), tint = CD.Clay)
-            }
-            Text("Sign-in is coming in the next beta", Modifier.padding(top = 16.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("It’s being connected to your existing shop account with the security fixes it needs first. Your cart and favourites are already saved on this phone.",
-                Modifier.padding(top = 6.dp), color = CD.w(.6f), fontSize = 14.sp, lineHeight = 20.sp)
-            SecondaryButton("Ask about an order on WhatsApp", Modifier.fillMaxWidth().padding(top = 20.dp), fill = CD.w(.06f),
-                onClick = onWhatsApp)
-        }
     }
 }

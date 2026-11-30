@@ -88,6 +88,13 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     var quote by remember { mutableStateOf<Pair<String?, String?>?>(null) }
     var checkout by remember { mutableStateOf(false) }
     var signIn by remember { mutableStateOf(false) }
+    var signInReason by remember { mutableStateOf<String?>(null) }
+    var checkoutAfterSignIn by remember { mutableStateOf(false) }
+    val account = remember { ShopAccount(context.applicationContext) }
+    var session by remember { mutableStateOf(account.session) }
+    var orders by remember { mutableStateOf<List<Order>?>(null) }
+    var ordersError by remember { mutableStateOf<String?>(null) }
+    var ordersLoad by remember { mutableIntStateOf(0) }
     var toast by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(shortcutEvent) {
@@ -106,6 +113,13 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
             offline = true
             if (products == null) products = emptyList()
+        } finally { refreshing = false }
+    }
+    LaunchedEffect(ordersLoad, session?.userId) {
+        if (ordersLoad == 0 || session == null) return@LaunchedEffect
+        ordersError = null
+        try { orders = account.orders() } catch (e: CancellationException) { throw e } catch (e: ShopError) {
+            if (e.status == 401) { session = null; orders = null } else ordersError = e.message
         } finally { refreshing = false }
     }
     LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
@@ -132,6 +146,12 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
             t.startsWith("link:") -> openLink(context, Uri.parse(t.removePrefix("link:")))
         }
     }
+    fun askSignIn(reason: String? = null) { signInReason = reason; signIn = true }
+    fun sessionEnded() {
+        session = null; orders = null; checkout = false
+        askSignIn("Your session ended. Please sign in again.")
+    }
+    fun openOrders() { if (session == null) askSignIn("Sign in to see your orders.") else { push(Page("orders")); ordersLoad++ } }
     fun whatsapp(text: String) = openLink(context, Uri.parse(WHATSAPP).buildUpon().appendQueryParameter("text", text).build())
 
     val actions = remember(products, likes, cart) {
@@ -205,6 +225,18 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                             emptyText = "Tap the heart on any print to save it here.")
                         "about" -> AboutScreen(products, listFor(p), { go(Tab.Shop) }, { quote = null to null }, ::target)
                         "contact" -> ContactScreen(listFor(p), { quote = null to null }, ::target)
+                        "orders" -> Refreshable(refreshing, { refreshing = true; ordersLoad++ }) {
+                            OrdersScreen(orders, ordersError, listFor(p), onOpen = { push(Page("order", it.id)) },
+                                onRetry = { ordersLoad++ }, onShop = { go(Tab.Shop) })
+                        }
+                        "order" -> {
+                            val o = orders?.firstOrNull { it.id == p.arg }
+                            if (o == null) ProductLoading(orders != null) { stack.removeAt(stack.lastIndex) }
+                            else OrderScreen(o, listFor(p), onWhatsApp = {
+                                whatsapp("Hi Creative Dimensions, I have a question about my order ${o.number.ifBlank { o.id }}.")
+                            }, onProduct = { id -> if (products?.any { it.id == id } == true) push(Page("product", id)) })
+                        }
+                        "addresses" -> AddressesScreen(account, listFor(p), ::sessionEnded)
                         else -> when (t) {
                             Tab.Home -> Refreshable(refreshing, { refreshing = true; refresh++ }) {
                                 HomeScreen(products, offline, homeState, onCategory = { push(Page("category", it)) },
@@ -223,8 +255,17 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                                     if (q <= 0) next.removeAt(i) else next[i] = next[i].copy(quantity = q.coerceAtMost(MAX_QUANTITY))
                                     saveCart(next)
                                 }, onCheckout = { checkout = true }, onTarget = ::target)
-                            Tab.Account -> AccountScreen(accountState, likes.size, onSignIn = { signIn = true },
-                                onFavourites = { push(Page("favourites")) }, onTarget = ::target)
+                            Tab.Account -> AccountScreen(accountState, session?.email, likes.size, onSignIn = { askSignIn() },
+                                onFavourites = { push(Page("favourites")) }, onOrders = ::openOrders,
+                                onAddresses = { push(Page("addresses")) },
+                                onSignOut = { scope.launch { account.signOut(); session = null; orders = null; toast = "Signed out" } },
+                                onDelete = {
+                                    val mail = Uri.parse("mailto:$SUPPORT_EMAIL").buildUpon()
+                                        .appendQueryParameter("subject", "Delete my Creative Dimensions account")
+                                        .appendQueryParameter("body", "Please delete my Creative Dimensions account and its data.\n\nAccount email: ${session?.email.orEmpty()}")
+                                        .build()
+                                    if (!openLink(context, mail)) toast = "Email us at $SUPPORT_EMAIL"
+                                }, onTarget = ::target)
                         }
                     }
                 }
@@ -262,8 +303,21 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
             }
 
             quote?.let { (about, url) -> QuoteSheet(about, url, ::whatsapp) { quote = null } }
-            if (checkout) CheckoutSheet(cart, ::whatsapp) { checkout = false }
-            if (signIn) SignInSheet({ whatsapp("Hi Creative Dimensions, I want to ask about my order.") }) { signIn = false }
+            if (checkout) CheckoutSheet(account, session != null, cart, products.orEmpty(),
+                onSignIn = { checkoutAfterSignIn = true; checkout = false; askSignIn("Sign in or create an account to place your order.") },
+                onWhatsApp = ::whatsapp,
+                onPlaced = { order ->
+                    saveCart(emptyList())
+                    orders = listOf(order) + orders.orEmpty().filter { it.id != order.id }
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                },
+                onOpenOrder = { order -> checkout = false; stack.clear(); tab = Tab.Account; push(Page("orders")); push(Page("order", order.id)); ordersLoad++ },
+                onSessionEnded = ::sessionEnded) { checkout = false }
+            if (signIn) SignInSheet(account, signInReason, onSignedIn = { s ->
+                session = s; signIn = false; orders = null
+                toast = "Signed in"
+                if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
+            }, onForgot = { openLink(context, Uri.parse("$SHOP_ORIGIN/sign-in")) }) { signIn = false; checkoutAfterSignIn = false }
         }
     }
 }
@@ -285,7 +339,8 @@ private fun TopBar(page: Page?, product: Product?, tab: Tab, scrolled: Boolean, 
     val line by animateColorAsState(if (scrolled) CD.w(.08f) else Color.Transparent, label = "line")
     val title = when (page?.kind) {
         "product" -> product?.name.orEmpty(); "category" -> categoryLabel(page.arg); "favourites" -> "Favourites"
-        "about" -> "About"; "contact" -> "Contact"; else -> null
+        "about" -> "About"; "contact" -> "Contact"; "orders" -> "My orders"; "order" -> "Order"
+        "addresses" -> "Addresses"; else -> null
     }
     Row(Modifier.fillMaxWidth().background(bg).drawBehind {
         drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
@@ -399,9 +454,10 @@ private fun CustomScreen(state: LazyListState, onStart: () -> Unit) {
 // ── Account tab ────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun AccountScreen(state: LazyListState, favourites: Int, onSignIn: () -> Unit, onFavourites: () -> Unit,
-    onTarget: (String) -> Unit) {
+private fun AccountScreen(state: LazyListState, email: String?, favourites: Int, onSignIn: () -> Unit, onFavourites: () -> Unit,
+    onOrders: () -> Unit, onAddresses: () -> Unit, onSignOut: () -> Unit, onDelete: () -> Unit, onTarget: (String) -> Unit) {
     val chrome = LocalChrome.current
+    var confirmDelete by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = chrome.top + 16.dp,
         bottom = chrome.bottom + 24.dp)) {
         item {
@@ -409,20 +465,24 @@ private fun AccountScreen(state: LazyListState, favourites: Int, onSignIn: () ->
             Card(Modifier.padding(top = 20.dp).fillMaxWidth(), RoundedCornerShape(20.dp), fill = CD.Card) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(48.dp).clip(CircleShape).background(CD.Clay.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
-                        Icon(Lucide.User, null, Modifier.size(22.dp), tint = CD.Clay)
+                        if (email != null) Text(email.take(1).uppercase(), color = CD.Clay, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        else Icon(Lucide.User, null, Modifier.size(22.dp), tint = CD.Clay)
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                        Text("Guest", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Sign in to track orders and save favourites.", color = CD.w(.55f), fontSize = 13.sp, lineHeight = 18.sp)
+                        Text(if (email != null) "Signed in" else "Guest", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(email ?: "Sign in to order, track orders and save addresses.", color = CD.w(.55f), fontSize = 13.sp,
+                            lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                SecondaryButton("Sign in or create account", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth(),
+                if (email == null) SecondaryButton("Sign in or create account",
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth(),
                     fill = CD.w(.06f), radius = 12.dp, vertical = 12.dp, onClick = onSignIn)
             }
         }
-        item { AccountGroup(listOf(
+        item { AccountGroup(listOfNotNull(
+            Triple(Lucide.Package, "My orders", onOrders),
+            if (email != null) Triple(Lucide.Home, "Addresses", onAddresses) else null,
             Triple(Lucide.Heart, if (favourites > 0) "Favourites · $favourites" else "Favourites", onFavourites),
-            Triple(Lucide.Package, "Track an order") { onTarget("link:$WHATSAPP?text=" + Uri.encode("Hi Creative Dimensions, I want to track my order.")) },
         )) }
         item { AccountGroup(listOf(
             Triple(Lucide.Sparkles, "About Creative Dimensions") { onTarget("about") },
@@ -434,6 +494,10 @@ private fun AccountScreen(state: LazyListState, favourites: Int, onSignIn: () ->
             Triple(Lucide.Shield, "Privacy Policy") { onTarget("web:/privacy") },
             Triple(Lucide.FileText, "Terms of Service") { onTarget("web:/terms") },
         )) }
+        if (email != null) item { AccountGroup(listOf(
+            Triple(Lucide.ArrowRight, "Sign out", onSignOut),
+            Triple(Lucide.Trash, "Delete my account") { confirmDelete = true },
+        )) }
         item {
             Column(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Creative Dimensions", style = TextStyle(brush = CD.LogoGradient, fontFamily = Ubuntu, fontWeight = FontWeight.Bold,
@@ -441,6 +505,17 @@ private fun AccountScreen(state: LazyListState, favourites: Int, onSignIn: () ->
                 Text("Designed with taste. Printed with precision.", Modifier.padding(top = 4.dp), color = CD.w(.4f), fontSize = 12.sp)
                 Text("Version ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 4.dp), color = CD.w(.25f), fontSize = 11.sp)
             }
+        }
+    }
+    if (confirmDelete) SiteSheet({ confirmDelete = false }) {
+        SheetHeader("Delete your account?", "This removes your account, saved addresses and order history.", null) { confirmDelete = false }
+        Column(Modifier.padding(20.dp)) {
+            Text("We’ll open an email to $SUPPORT_EMAIL with your request filled in. Send it and we’ll delete your account and confirm by email.",
+                color = CD.w(.65f), fontSize = 14.sp, lineHeight = 20.sp)
+            PrimaryButton("Email my deletion request", Modifier.fillMaxWidth().padding(top = 20.dp), color = Color(0xFFDC2626), ink = Color.White) {
+                confirmDelete = false; onDelete()
+            }
+            SecondaryButton("Keep my account", Modifier.fillMaxWidth().padding(top = 10.dp), fill = CD.w(.06f)) { confirmDelete = false }
         }
     }
 }
