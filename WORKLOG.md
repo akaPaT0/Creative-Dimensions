@@ -1,5 +1,9 @@
 # Worklog
 
+## 2026-11-30 - Reach twelve testers on the Alpha email list
+
+- Added both new Google-account addresses Patrick supplied to the existing `Creative Dimensions Alpha` list. Confirmed both entries before saving and verified Play Console shows 12 users on the attached list. The join link was still disabled pending publication.
+
 ## 2026-11-30 - Native sign-in, checkout and order history (Beta 0.5.0)
 
 - After the security rollout went live (server checkout RPC, rate limits, private customer files), the app now uses the same account and APIs as the website. `Account.kt` signs in with Supabase Auth email/password (the site's public publishable key), keeps the session encrypted with an Android Keystore AES-GCM key, refreshes tokens, and calls `/api/addresses`, `/api/orders` (with a per-checkout `Idempotency-Key`) and `/api/promocodes` with a Bearer token. Cart lines are sent in the website's `customization` shape (colour slot, option, personalization); the server recalculates prices and promo.

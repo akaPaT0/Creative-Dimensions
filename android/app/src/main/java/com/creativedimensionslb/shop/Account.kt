@@ -231,7 +231,8 @@ internal class ShopAccount(context: Context) {
         if (code.isNullOrBlank() || verifier == null || !fresh) throw ShopError("Google sign-in expired. Please try again.")
         val reply = call("POST", "$AUTH_ORIGIN/auth/v1/token?grant_type=pkce", authHeaders(),
             JSONObject().put("auth_code", code).put("code_verifier", verifier).toString())
-        if (reply.status != 200) throw ShopError(authMessage(reply, "Couldn’t finish Google sign-in. Please try again."), reply.status)
+        if (reply.status in 400..499) throw ShopError("Google sign-in expired. Please try again.", reply.status)
+        if (reply.status != 200) throw ShopError("Couldn’t finish Google sign-in. Please try again.", reply.status)
         sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
     }
 
