@@ -1,3 +1,4 @@
+import { serializeJsonLd } from "@/app/lib/security/json-ld";
 import { getProducts } from "../lib/products-db";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -36,7 +37,7 @@ export default async function Shop() {
     <main className="min-h-screen relative text-white selection:bg-[#FF8B64]/30 selection:text-[#FF8B64]">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(itemListSchema) }}
       />
       <Background />
       <Navbar />

@@ -1,5 +1,15 @@
 # Project state
 
+## Website Google sign-in branch (2026-11-30)
+
+- `codex/web-google-sign-in`, based on the security-hardened build `24505f4`, adds Google to the existing web sign-in and signup modal. The shop uses its existing Supabase customer session. The older `codex/creative-dimensions-google-sign-in` draft predates the current shop and is superseded for this feature.
+- Supabase sends the current localhost callback to `http://localhost:3000/auth/callback`. The production callback request instead falls back to the Creative Canvas Site URL. The web release needs the exact shop callback allowlisted, then a real Google account sign-in and existing-customer session check before promotion. No production auth settings or deployment were changed for this branch.
+
+## Security hardening release candidate (2026-11-29)
+
+- The local codex/security-hardening branch updates dependencies, application quotas, checkout idempotency, customer storage, image handling, avatar limits and shop admin isolation. Production still serves the prior build. See SECURITY_HARDENING.md for release gates and rollback.
+- Disposable PostgreSQL and Supabase tests covered real concurrency, signed downloads, ownership and migration. The authenticated hosted audit verified Auth settings, RLS, five readable legacy files, the admin identity and the absence of a custom WAF. It found broad browser access in Canvas Storage policies. See PRODUCTION_SECURITY_ROLLOUT.md for the separate Canvas proposal and approval sequence. The Production admin UUID variable and private legacy copies are pending approval.
+
 ## Static catalog photos (2026-11-24)
 
 - The storefront bundles four WebP sizes each for 162 photos found across 67 catalog listings. The browser selects a size and requests a static file from the shop CDN. The release includes 260 generated copies and 388 reused variant mappings.

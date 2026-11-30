@@ -6,7 +6,7 @@ import { OrderStatusBadge } from "@/app/components/OrderStatus";
 import { ArrowLeft } from "lucide-react";
 import type { Product } from "@/app/data/products";
 import { getProducts } from "@/app/lib/products-db";
-import { getSupabaseUserFromCookies } from "@/app/lib/supabase/auth-server";
+import { getSupabaseUserFromCookies, isShopAdmin } from "@/app/lib/supabase/auth-server";
 import { supabaseAdmin } from "@/app/lib/supabase/admin";
 import { ui } from "../../ui";
 
@@ -191,9 +191,8 @@ async function requireAdmin() {
   const auth = await getSupabaseUserFromCookies();
   if ("response" in auth) return { ok: false as const, reason: "unauthorized" as const };
 
-  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
 
-  if (!adminEmail || auth.email !== adminEmail) {
+  if (!isShopAdmin(auth.user)) {
     return { ok: false as const, reason: "forbidden" as const };
   }
 
@@ -213,6 +212,9 @@ export default async function AdminUserDetailsPage({
 
   const { userId } = await params;
   const decodedUserId = decodeURIComponent(userId);
+
+  const { data: membership } = await supabaseAdmin.from("orders").select("id").eq("user_id", decodedUserId).limit(1);
+  if (!membership?.length) notFound();
 
   const { data: userResult, error: userError } =
     await supabaseAdmin.auth.admin.getUserById(decodedUserId);

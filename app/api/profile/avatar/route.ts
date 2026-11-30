@@ -1,71 +1,51 @@
-import { randomBytes } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import sharp from "sharp";
 import { requireSupabaseUser } from "@/app/lib/supabase/auth-server";
-import {
-  PUBLIC_ASSET_BUCKET,
-  deletePublicAssetByUrl,
-  getStorageObjectFromPublicUrl,
-  uploadPublicAsset,
-} from "@/app/lib/supabase/storage";
+import { uploadPublicAsset } from "@/app/lib/supabase/storage";
+import { enforceRateLimits } from "@/app/lib/security/rate-limiter";
+import { readBoundedBody } from "@/app/lib/security/request-body";
 
 export const runtime = "nodejs";
-
-// The browser resizes and compresses before upload; this is a safety cap.
 const MAX_BYTES = 400 * 1024;
-const TYPES: Record<string, string> = {
-  "image/webp": "webp",
-  "image/jpeg": "jpg",
-  "image/png": "png",
-};
 
-/** Upload a profile photo to avatars/<userId>/ and remove the user's previous one. */
 export async function POST(req: Request) {
   const auth = await requireSupabaseUser(req);
   if ("response" in auth) return auth.response;
+  const limit = await enforceRateLimits(["avatar:hour", auth.userId, 6, 3600]);
+  if (limit) return limit;
+
+  const contentType = req.headers.get("content-type");
+  if (!contentType?.startsWith("multipart/form-data;")) return NextResponse.json({ error: "Choose a photo." }, { status: 400 });
+  const input = await readBoundedBody(req, MAX_BYTES + 8 * 1024).catch(() => null);
+  if (!input) return NextResponse.json({ error: "That photo is too large." }, { status: 413 });
+  const form = await new Response(input, { headers: { "Content-Type": contentType } }).formData().catch(() => null);
+  const file = form?.get("file");
+  if (!(file instanceof File) || !file.size || file.size > MAX_BYTES) {
+    return NextResponse.json({ error: "Choose a photo up to 400 KB." }, { status: 400 });
+  }
+
+  let bytes: Uint8Array;
+  try {
+    const image = sharp(await file.arrayBuffer().then(Buffer.from), { limitInputPixels: 4_000_000 });
+    const { format } = await image.metadata();
+    if (!format || !["webp", "jpeg", "png"].includes(format)) throw new Error("Unsupported image");
+    bytes = await image.rotate().resize(512, 512, { fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+    if (bytes.length > MAX_BYTES) throw new Error("Image exceeded size budget");
+  } catch {
+    return NextResponse.json({ error: "Use a valid JPG, PNG or WebP photo." }, { status: 400 });
+  }
 
   try {
-    const form = await req.formData();
-    const file = form.get("file");
-    const previous = String(form.get("previous") || "");
-
-    if (!(file instanceof File) || file.size === 0) {
-      return NextResponse.json({ error: "Choose a photo to upload." }, { status: 400 });
-    }
-    const ext = TYPES[file.type];
-    if (!ext) {
-      return NextResponse.json({ error: "Use a JPG, PNG or WebP photo." }, { status: 400 });
-    }
-    if (file.size > MAX_BYTES) {
-      return NextResponse.json({ error: "That photo is too large." }, { status: 400 });
-    }
-
-    const folder = `avatars/${auth.userId}/`;
     const url = await uploadPublicAsset({
-      path: `${folder}${Date.now()}-${randomBytes(3).toString("hex")}.${ext}`,
-      file,
-      contentType: file.type,
-      upsert: false,
+      path: `avatars/${auth.userId}/current.webp`,
+      bytes,
+      contentType: "image/webp",
+      upsert: true,
     });
-
-    // Only ever delete this user's own previous avatar.
-    if (previous) {
-      const prev = getStorageObjectFromPublicUrl(previous);
-      // Exactly avatars/<this user>/<plain file name>: no sub-folders, no "..", no other bucket.
-      const ownFile = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-      if (
-        prev &&
-        prev.bucket === PUBLIC_ASSET_BUCKET &&
-        prev.path.startsWith(folder) &&
-        ownFile.test(prev.path.slice(folder.length)) &&
-        !prev.path.includes("..")
-      ) {
-        await deletePublicAssetByUrl(previous).catch(() => {});
-      }
-    }
-
-    return NextResponse.json({ url });
-  } catch (error) {
-    console.error("Avatar upload failed:", error);
+    return NextResponse.json({ url: `${url}?v=${randomUUID()}` });
+  } catch {
+    console.error("Avatar upload failed");
     return NextResponse.json({ error: "Upload failed. Please try again." }, { status: 500 });
   }
 }

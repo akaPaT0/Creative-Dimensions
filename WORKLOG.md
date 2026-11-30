@@ -1,5 +1,39 @@
 # Worklog
 
+## 2026-11-30 · Self-service account deletion
+
+- Owner approved keeping past orders unlinked when a customer deletes their account (Play requires in-app and web deletion). Branch `claude/account-deletion` from `codex/web-google-sign-in` 4750f39.
+- Applied migration `cd_keep_orders_on_account_deletion` (`supabase-account-deletion.sql`): `orders.user_id` nullable with `on delete set null`; `cd_shop_customers` ignores unlinked orders. Readback: set null, nullable, 1 order and 67 products unchanged, anon cannot execute.
+- Added `POST /api/account/delete` (Bearer or same-origin cookie, `{confirm:"DELETE"}`, rate limited, refuses the shop admin and logins with Canvas, mailbox or company data), the public `/delete-account` page, links from Privacy and the account Profile tab, and "Deleted account" in admin orders for unlinked orders.
+- Build, TypeScript, focused ESLint and all 14 tests passed.
+- Staged dpl_4VQVjvWxoeXAfQTQdQZaG1KtHjai; a disposable-account test confirmed deletion of the login and address, token revocation, 400 without confirmation and 401 without auth, with orders unchanged. Codex added the exact callback to Supabase Redirect URLs. Owner approved and the build was promoted to www/apex. Live checks passed (pages, 401s, callback no-store/no-referrer). Owner confirmed a real Google sign-in works on the live site. Rollback target: dpl_5PwMDUo66n2n6rEcM5J4KkyUc4z7.
+- Live production runs this local branch; it is not yet merged to GitHub main, so a Git deploy from main would remove Google sign-in, deletion and the security work.
+
+## 2026-11-30 · Add Google sign-in to the website
+
+- Requested the Google option in the web modal on a separate branch while Android development continues. Created `codex/web-google-sign-in` from `24505f4`. Ubuntu SSH timed out, so the branch was developed in a clean Windows worktree.
+- Added the Google button to `AuthModal.tsx`, a PKCE return flow under `app/auth/callback` and `app/lib/supabase`, and return-path regression coverage. The existing shop browser client receives the verified OAuth session and sets its normal session cookie.
+- Production build, focused ESLint, and all 14 Node tests passed. Chrome verified desktop and mobile forms and the live redirect to Google. HTTP checks confirmed no-store and no-referrer callback headers. A simulated provider verified cancellation, an unsolicited callback, successful session handoff, persistence after reload, and logout.
+- Confirmed that Supabase accepts the localhost callback and falls back to the Canvas Site URL for the unlisted production callback. Add the exact shop URL during the web release and test with a real Google account before promotion.
+
+## 2026-11-29 · Production rollout stopped at backup gate
+
+- Approved steps 1–6 with rollback compatibility, a recoverable database and policy baseline, and synthetic testing isolated from customers and analytics. Current www and apex both resolve to the expected old deployment. Supabase connector readback confirmed PostgreSQL 17 and the Free plan. Canvas project and asset listing succeeded.
+- Expanded the disposable PostgreSQL test to verify the prior app's legacy document number RPC, explicit order insert/read/update and Storage writes after the four migrations. The existing concurrency and rollback checks still pass. Synthetic data was confined to the disposable database.
+- A recoverable production database backup could not be verified. No configured PostgreSQL connection credential was found in the checked workspace or standard local credential locations. This chat could not open the backup dashboard. Stopped before the Canvas restriction, shop migrations, attachment copying, admin pin, deployment or firewall changes. All legacy public sources remain in place.
+
+## 2026-11-29 · Verify hosted security and prepare approval
+
+- Requested a completed hosted audit, Canvas compatibility, production attachment and admin verification, and a rollout for approval. Restored Supabase dashboard operator access and queried catalogs read-only. Verified hosted Auth limits, RLS and Storage grants, actual Vercel Production admin identity, live deployment protection and firewall state.
+- Found overly broad Canvas Storage access on the private bucket. Compared the live Canvas commit with the source and confirmed its project-list baseline. Expanded the disposable PostgreSQL fixture to cover a separate Canvas restriction and shop rollback isolation. All five legacy attachments passed public/service read and hash comparison. Three current short links worked.
+- Recorded outcomes in PRODUCTION_SECURITY_ROLLOUT.md. No production changes. Canvas containment, production UUID configuration, actual private copying, promotion and later public-file removal require approval.
+
+## 2026-11-29 · Prepare security hardening for release
+
+- Requested full production audit, hardening, and safe verification. Used an isolated branch from verified production main. Implemented dependency updates, atomic PostgreSQL quotas, idempotent checkout, private customer files, verified-copy tooling, avatar quotas and shop-only admin lookups; removed public dynamic image writes.
+- Main changes are in app/api, app/lib/security, app/lib/supabase and the supabase-security SQL files. Verification covers npm audit, typecheck/build, 12 existing tests, PostgreSQL concurrency/rollback, local HTTP routes and an ephemeral Supabase stack. Full evidence and release order are in SECURITY_HARDENING.md.
+- Hosted policy and Auth settings require renewed privileged access. The attachment inventory was read-only. Production deployment and removal of the verified legacy public copies remain approval gates.
+
 ## 2026-11-25 - New social share image
 
 - Owner supplied a new 1200x630 share image (bust, car, hermit crab keychain, QR stand; "Designed with taste. Printed with precision."). Saved it as `public/og-image-2026.jpg` (89 KB JPEG) and pointed `DEFAULT_OG_IMAGE` at it, so the home page, shop, `/review` and `/reviews` share it. Product pages keep their own photos. New file name so WhatsApp and Facebook don't reuse cached previews; old `og-image.jpg` kept for existing links.

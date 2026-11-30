@@ -345,7 +345,6 @@ function AccountPanel() {
     try {
       const fd = new FormData();
       fd.set("file", new File([blob], blob.type === "image/webp" ? "avatar.webp" : "avatar.jpg", { type: blob.type }));
-      if (avatarUrl) fd.set("previous", avatarUrl);
       const res = await authFetch("/api/profile/avatar", { method: "POST", body: fd });
       const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!res.ok || !data.url) {
@@ -1005,6 +1004,14 @@ function AccountPanel() {
               </>
             )}
           </form>
+        )}
+        {tab === "profile" && (
+          <p className="mt-4 text-sm text-white/45">
+            Want to leave?{" "}
+            <Link href="/delete-account" className="text-white/70 underline underline-offset-4 hover:text-white">
+              Delete your account
+            </Link>
+          </p>
         )}
       </div>
     </div>

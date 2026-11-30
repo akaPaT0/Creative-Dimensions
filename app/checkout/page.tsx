@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Check, CheckCircle2, Loader2, Lock, MapPin, Printer } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -280,6 +280,8 @@ export default function CheckoutPage() {
   const shipping = promoSummary.shippingUSD;
   const total = subtotal - promoDiscount + shipping;
 
+  const checkoutKeys = useRef(new Map<string, string>());
+
   async function placeOrder() {
     if (placing) return;
     setError("");
@@ -297,14 +299,22 @@ export default function CheckoutPage() {
 
     setPlacing(true);
     try {
+      const body = JSON.stringify({ items: cart, addressId, promoCode: appliedPromoCode || undefined });
+      const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+      const fingerprint = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const storageKey = "cd-checkout-retry:" + fingerprint;
+      let key = checkoutKeys.current.get(storageKey) ?? crypto.randomUUID();
+      try {
+        key = sessionStorage.getItem(storageKey) ?? key;
+        sessionStorage.setItem(storageKey, key);
+      } catch {
+        // Keeping the key in memory supports retries when browser storage is blocked.
+      }
+      checkoutKeys.current.set(storageKey, key);
       const res = await authFetch("/api/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          items: cart,
-          addressId,
-          promoCode: appliedPromoCode || undefined,
-        }),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        body,
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -315,6 +325,8 @@ export default function CheckoutPage() {
         return;
       }
 
+      checkoutKeys.current.delete(storageKey);
+      try { sessionStorage.removeItem(storageKey); } catch {}
       const orderLabel = data.order?.orderNumber || data.order?.id || "Order placed";
       const invoiceLabel = data.order?.invoice?.invoiceNumber;
       setSuccessOrderMessage(

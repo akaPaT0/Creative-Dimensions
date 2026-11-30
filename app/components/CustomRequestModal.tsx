@@ -159,7 +159,13 @@ export default function CustomRequestModal({
     const room = Math.max(0, MAX_FILES - current.length);
     const fresh = usable.filter((f) => !existing.has(fileKey(f)));
     if (fresh.length > room) setErr(`You can attach up to ${MAX_FILES} files.`);
-    const added = fresh.slice(0, room).map((file) => ({
+    const candidates = fresh.slice(0, room);
+    const total = [...current.map((entry) => entry.file), ...candidates].reduce((sum, file) => sum + file.size, 0);
+    if (total > MAX_FILE_BYTES) {
+      setErr("Attachments must total 4 MB or less. Send larger files directly on WhatsApp.");
+      return;
+    }
+    const added = candidates.map((file) => ({
       file,
       preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
     }));

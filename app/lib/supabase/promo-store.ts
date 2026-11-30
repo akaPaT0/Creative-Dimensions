@@ -8,6 +8,12 @@ export async function loadPromos(): Promise<PromoCodeRecord[]> {
   return normalizePromoRecords((data ?? []).map((row) => row.record));
 }
 
+export async function findPromo(code: string) {
+  const { data, error } = await supabaseAdmin.from("cd_promo_codes").select("record").eq("code", code).maybeSingle();
+  if (error) throw new Error("Promo codes are temporarily unavailable. Please try again.");
+  return data ? normalizePromoRecords([data.record])[0] : undefined;
+}
+
 export async function insertPromo(promo: PromoCodeRecord) {
   const { error } = await supabaseAdmin.from("cd_promo_codes").insert({ code: promo.code, record: promo });
   if (error?.code === "23505") return false;

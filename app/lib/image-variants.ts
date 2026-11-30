@@ -41,7 +41,7 @@ export function parseVariantSource(src: string): VariantSource | null {
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" || url.hostname !== STORAGE_HOST) return null;
+  if (url.protocol !== "https:" || url.host !== STORAGE_HOST || url.username || url.password) return null;
   if (!url.pathname.startsWith(STORAGE_PREFIX)) return null;
 
   let path: string;

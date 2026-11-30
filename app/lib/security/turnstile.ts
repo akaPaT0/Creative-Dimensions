@@ -16,7 +16,7 @@ export async function verifyTurnstileToken(
     const formData = new FormData();
     formData.append("secret", secret);
     formData.append("response", token);
-    formData.append("remoteip", ip);
+    if (ip !== "unknown") formData.append("remoteip", ip);
 
     const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
       method: "POST",
@@ -35,8 +35,8 @@ export async function verifyTurnstileToken(
     }
 
     return { success: true };
-  } catch (err) {
-    console.error("Cloudflare Turnstile verification error:", err);
+  } catch {
+    console.error("Cloudflare Turnstile verification error");
     // In the event of a Cloudflare network outage, fail gracefully if configured
     return { success: false, error: "Unable to verify security challenge. Please try again." };
   }

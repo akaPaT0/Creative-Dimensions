@@ -31,6 +31,16 @@ export async function GET(req: Request) {
     return json({ error: "userId and orderId are required" }, 400);
   }
 
+  // Fetch the specific order from Supabase (admin can query any user's order)
+  const { data: order, error: orderError } = await supabaseAdmin
+    .from("orders")
+    .select("*")
+    .eq("id", orderId)
+    .eq("user_id", userId)
+    .single();
+
+  if (orderError || !order) return json({ error: "Order not found" }, 404);
+
   // Fetch user metadata
   const { data: userData, error: userError } = await supabaseAdmin.auth.admin.getUserById(userId);
   const user = userData.user;
@@ -44,16 +54,6 @@ export async function GET(req: Request) {
     (typeof user.user_metadata?.name === "string" ? user.user_metadata.name : "") ||
     user.email?.split("@")[0] ||
     "Customer";
-
-  // Fetch the specific order from Supabase (admin can query any user's order)
-  const { data: order, error: orderError } = await supabaseAdmin
-    .from("orders")
-    .select("*")
-    .eq("id", orderId)
-    .eq("user_id", userId)
-    .single();
-
-  if (orderError || !order) return json({ error: "Order not found" }, 404);
 
   const address = (order.address ?? {}) as Record<string, unknown>;
   const invoice = (order.invoice ?? {}) as Record<string, unknown>;

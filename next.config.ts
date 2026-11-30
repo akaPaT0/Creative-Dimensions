@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { GOOGLE_CALLBACK_PATH } from "./app/lib/supabase/google-navigation";
 
 // Sent with every response.
 const securityHeaders = [
@@ -22,6 +23,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      {
+        source: GOOGLE_CALLBACK_PATH,
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
       {
         source: "/catalog-variants/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],

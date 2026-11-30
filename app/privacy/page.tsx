@@ -80,7 +80,7 @@ export default function PrivacyPage() {
 
       <PolicySection section={sections[4]} index={4}>
         <p>We keep your linked Google information while it is needed for your shop account and sign-in. We may keep order and invoice records longer to fulfill orders, resolve disputes or meet legal obligations.</p>
-        <p>You can remove Creative Dimensions from your Google Account’s third-party connections. To request access, correction or deletion of information the shop holds, email <a className={`${policyLinkClass} break-all sm:break-normal`} href={`mailto:${supportEmail}`}>{supportEmail}</a> and include the email associated with your shop account. We may ask you to verify that you control the account before we act on the request.</p>
+        <p>You can remove Creative Dimensions from your Google Account’s third-party connections. To request access, correction or deletion of information the shop holds, email <a className={`${policyLinkClass} break-all sm:break-normal`} href={`mailto:${supportEmail}`}>{supportEmail}</a> and include the email associated with your shop account. We may ask you to verify that you control the account before we act on the request. You can also <a className={policyLinkClass} href="/delete-account">delete your account yourself</a>.</p>
       </PolicySection>
 
       <PolicySection section={sections[5]} index={5}>
