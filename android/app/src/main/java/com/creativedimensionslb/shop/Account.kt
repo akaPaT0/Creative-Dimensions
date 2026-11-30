@@ -325,8 +325,11 @@ internal class ShopAccount(context: Context) {
     }
 
     /** Permanently deletes the signed-in account. Past orders stay with the shop, unlinked. */
-    suspend fun deleteAccount() {
-        val reply = api("POST", "/api/account/delete", JSONObject().put("confirm", "DELETE").toString())
+    suspend fun deleteAccount(reason: String?, details: String) {
+        val body = JSONObject().put("confirm", "DELETE").put("source", "android")
+        if (reason != null) body.put("reason", reason)
+        if (details.isNotBlank()) body.put("details", details.trim().take(500))
+        val reply = api("POST", "/api/account/delete", body.toString())
         if (reply.status != 200) throw ShopError(reply.message("Couldn’t delete your account. Please try again."), reply.status)
         lock.withLock { session = null; store.save(null) }
     }

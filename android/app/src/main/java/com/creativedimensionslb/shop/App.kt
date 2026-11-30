@@ -21,6 +21,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -308,9 +309,9 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                                 onFavourites = { push(Page("favourites")) }, onOrders = ::openOrders,
                                 onAddresses = { push(Page("addresses")) },
                                 onSignOut = { scope.launch { account.signOut(); session = null; orders = null; toast = "Signed out" } },
-                                onDelete = {
+                                onDelete = { reason, details ->
                                     try {
-                                        account.deleteAccount()
+                                        account.deleteAccount(reason, details)
                                         session = null; orders = null; toast = "Your account was deleted"
                                         null
                                     } catch (e: CancellationException) { throw e } catch (e: ShopError) {
@@ -505,13 +506,25 @@ private fun CustomScreen(state: LazyListState, onStart: () -> Unit) {
 
 // ── Account tab ────────────────────────────────────────────────────────────────────────
 
+/** Same ids as the website (app/lib/deletion-reasons.ts). */
+private val LEAVE_REASONS = listOf(
+    "not-using" to "I don’t use it anymore",
+    "privacy" to "Privacy concerns",
+    "order-problem" to "A problem with an order",
+    "prices" to "Prices or delivery costs",
+    "other-account" to "I have another account",
+    "other" to "Something else",
+)
+
 @Composable
 private fun AccountScreen(state: LazyListState, email: String?, name: String, avatar: String, favourites: Int, onSignIn: () -> Unit, onFavourites: () -> Unit,
-    onOrders: () -> Unit, onAddresses: () -> Unit, onSignOut: () -> Unit, onDelete: suspend () -> String?, onTarget: (String) -> Unit) {
+    onOrders: () -> Unit, onAddresses: () -> Unit, onSignOut: () -> Unit, onDelete: suspend (String?, String) -> String?, onTarget: (String) -> Unit) {
     val chrome = LocalChrome.current
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
+    var leaveReason by remember { mutableStateOf<String?>(null) }
+    var leaveDetails by remember { mutableStateOf("") }
     val deleteScope = rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = chrome.top + 16.dp,
         bottom = chrome.bottom + 24.dp)) {
@@ -567,15 +580,29 @@ private fun AccountScreen(state: LazyListState, email: String?, name: String, av
     }
     if (confirmDelete) SiteSheet({ if (!deleting) confirmDelete = false }) {
         SheetHeader("Delete your account?", "This can’t be undone.", null) { if (!deleting) confirmDelete = false }
-        Column(Modifier.padding(20.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp)) {
             Text("We’ll delete your sign-in, profile, saved addresses and favourites right away. Orders you already placed stay with " +
                 "Creative Dimensions for our records, no longer linked to an account.", color = CD.w(.65f), fontSize = 14.sp, lineHeight = 20.sp)
+            Text("Why are you leaving? (optional)", Modifier.padding(top = 18.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            LEAVE_REASONS.forEach { (id, label) ->
+                val on = leaveReason == id
+                Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(if (on) CD.Clay.copy(alpha = .12f) else CD.w(.04f))
+                    .press({ leaveReason = if (on) null else id }).padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(18.dp).clip(CircleShape).background(if (on) CD.Clay else CD.w(.15f)))
+                    Text(label, Modifier.padding(start = 12.dp), fontSize = 14.sp, color = if (on) Color.White else CD.w(.8f))
+                }
+            }
+            Box(Modifier.padding(top = 12.dp)) {
+                SheetInput(leaveDetails, { leaveDetails = it.take(500) }, "Anything we could do better? (optional)")
+            }
             deleteError?.let { Box(Modifier.padding(top = 16.dp)) { ErrorBox(it) } }
             PrimaryButton(if (deleting) "Deleting…" else "Delete my account", Modifier.fillMaxWidth().padding(top = 20.dp),
                 color = Color(0xFFDC2626), ink = Color.White) {
                 if (!deleting) deleteScope.launch {
                     deleting = true; deleteError = null
-                    val error = onDelete()
+                    val error = onDelete(leaveReason, leaveDetails)
                     deleting = false
                     if (error == null) confirmDelete = false else deleteError = error
                 }
