@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
@@ -11,8 +11,8 @@ android {
         applicationId = "com.creativedimensionslb.shop"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.6.2-beta"
+        versionCode = 18
+        versionName = "0.6.3-beta"
     }
 
     buildTypes {
@@ -70,6 +70,8 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("com.google.android.play:app-update:2.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")

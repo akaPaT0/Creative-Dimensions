@@ -16,9 +16,12 @@ class NativeShopActivity : ComponentActivity() {
     private var shortcutEvent by mutableIntStateOf(0)
     private var authReturn by mutableStateOf<android.net.Uri?>(null)
     private var authEvent by mutableIntStateOf(0)
+    private lateinit var updates: AppUpdates
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        updates = AppUpdates(this)
+        if (savedInstanceState == null) updates.check()
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
         if (savedInstanceState == null) { handleShortcut(intent); handleAuthReturn(intent) }
@@ -26,6 +29,11 @@ class NativeShopActivity : ComponentActivity() {
         CatalogPhotos.install()
         val photos = CatalogPhotos(assets)
         setContent { CreativeShop(shop, photos, shortcut, shortcutEvent, authReturn, authEvent) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updates.resume()
     }
 
     override fun onNewIntent(intent: Intent) {
