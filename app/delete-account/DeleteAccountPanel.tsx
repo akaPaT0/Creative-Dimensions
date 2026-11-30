@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { authFetch, useSupabaseAuth } from "@/app/lib/supabase/auth-client";
+import { DELETION_DETAILS_MAX, DELETION_REASONS } from "@/app/lib/deletion-reasons";
 
 type State = "idle" | "confirm" | "busy" | "done";
 
@@ -11,6 +12,8 @@ export default function DeleteAccountPanel() {
   const [state, setState] = useState<State>("idle");
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
+  const [reason, setReason] = useState("");
+  const [details, setDetails] = useState("");
 
   const box = "mt-2 rounded-2xl border border-[#332e2e] bg-[#191718] p-5";
   const danger =
@@ -46,7 +49,7 @@ export default function DeleteAccountPanel() {
       const res = await authFetch("/api/account/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: "DELETE" }),
+        body: JSON.stringify({ confirm: "DELETE", reason: reason || undefined, details: details.trim() || undefined, source: "web" }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : "Something went wrong. Please try again.");
@@ -65,7 +68,28 @@ export default function DeleteAccountPanel() {
         <button type="button" className={`${danger} mt-4`} onClick={() => setState("confirm")}>Delete my account</button>
       ) : (
         <div className="mt-4">
-          <label htmlFor="confirm-delete" className="block text-sm">Type <strong className="text-[#fff4ec]">DELETE</strong> to confirm</label>
+          <fieldset>
+            <legend className="text-sm">Why are you leaving? <span className="text-[#a8999a]">(optional)</span></legend>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {DELETION_REASONS.map((option) => (
+                <label key={option.id} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3 text-sm transition ${
+                  reason === option.id ? "border-[#ff8b64] bg-[#ff8b64]/10 text-[#fff4ec]" : "border-[#433734] hover:bg-white/5"}`}>
+                  <input type="radio" name="leave-reason" value={option.id} checked={reason === option.id}
+                    onChange={() => setReason(option.id)} className="accent-[#ff8b64]" />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label htmlFor="leave-details" className="mt-4 block text-sm">Anything we could do better? <span className="text-[#a8999a]">(optional)</span></label>
+          <textarea
+            id="leave-details"
+            value={details}
+            onChange={(e) => setDetails(e.target.value.slice(0, DELETION_DETAILS_MAX))}
+            rows={3}
+            className="mt-2 w-full rounded-xl border border-[#433734] bg-[#100f10] px-3 py-2.5 text-[#fcf4ef] outline-none focus:border-[#ff8b64]"
+          />
+          <label htmlFor="confirm-delete" className="mt-4 block text-sm">Type <strong className="text-[#fff4ec]">DELETE</strong> to confirm</label>
           <input
             id="confirm-delete"
             value={typed}
