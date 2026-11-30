@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -94,6 +95,8 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     var checkoutAfterSignIn by rememberSaveable { mutableStateOf(false) }
     var googleError by remember { mutableStateOf<String?>(null) }
     var googleBusy by remember { mutableStateOf(false) }
+    /** Full-screen “Opening Google…” / “Signing you in…” while Google sign-in works. */
+    var googleStage by remember { mutableStateOf<String?>(null) }
     var isAdmin by remember { mutableStateOf(false) }
     val account = remember { ShopAccount(context.applicationContext) }
     var session by remember { mutableStateOf(account.session) }
@@ -144,11 +147,13 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     LaunchedEffect(authEvent) {
         val uri = authReturn ?: return@LaunchedEffect
         if (authEvent == 0) return@LaunchedEffect
+        googleStage = "Signing you in…"
         try {
             session = account.finishGoogleSignIn(uri); signIn = false; orders = null; googleError = null
             toast = "Signed in"
             if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
         } catch (e: CancellationException) { throw e } catch (e: ShopError) { googleError = e.message; signIn = true }
+        finally { googleStage = null }
     }
     LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
 
@@ -186,9 +191,13 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     fun googleSignIn(browserFallback: Boolean, explicit: Boolean = browserFallback, thenSheet: Boolean = false) {
         if (googleBusy) return
         googleBusy = true; googleError = null
+        // A tap gets instant feedback; the automatic prompt stays quiet until an account is picked.
+        if (explicit) googleStage = "Opening Google…"
         scope.launch {
             try {
-                when (val pick = pickGoogleAccount(context, explicit = explicit)) {
+                val pick = pickGoogleAccount(context, explicit = explicit)
+                if (pick is GooglePick.Picked) googleStage = "Signing you in…" else googleStage = null
+                when (pick) {
                     is GooglePick.Picked -> googleSignedIn(account.signInWithGoogle(pick.idToken, pick.rawNonce))
                     GooglePick.Cancelled -> if (thenSheet) signIn = true
                     GooglePick.Unavailable -> when {
@@ -200,14 +209,13 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
             } catch (e: CancellationException) { throw e } catch (e: ShopError) {
                 googleError = e.message
                 if (thenSheet) signIn = true else if (browserFallback) openLink(context, Uri.parse(account.googleSignInUrl()))
-            } finally { googleBusy = false }
+            } finally { googleBusy = false; googleStage = null }
         }
     }
     /** Google's chooser first, on its own; the email sheet only appears if they close it. */
     fun askSignIn(reason: String? = null) {
         signInReason = reason
-        if (signIn) return
-        if (googleBusy) { signIn = true; return }
+        if (signIn || googleBusy) return
         googleSignIn(browserFallback = false, explicit = true, thenSheet = true)
     }
     // Like the website's Google prompt: offer the phone's Google accounts by itself at most once a day,
@@ -391,6 +399,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                 },
                 onOpenOrder = { order -> checkout = false; stack.clear(); tab = Tab.Account; push(Page("orders")); push(Page("order", order.id)); ordersLoad++ },
                 onSessionEnded = ::sessionEnded) { checkout = false }
+            googleStage?.let { SignInLoading(it) }
             if (signIn) SignInSheet(account, signInReason, googleError, onGoogle = { googleSignIn(browserFallback = true) }, onSignedIn = { s ->
                 session = s; signIn = false; orders = null
                 toast = "Signed in"
@@ -679,4 +688,19 @@ internal fun openLink(context: Context, uri: Uri): Boolean = try {
     true
 } catch (_: ActivityNotFoundException) {
     false
+}
+
+
+/** Blocks the screen with a spinner while Google sign-in is in progress, so it never looks frozen. */
+@Composable
+private fun SignInLoading(text: String) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .55f))
+        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+        contentAlignment = Alignment.Center) {
+        Column(Modifier.clip(RoundedCornerShape(20.dp)).background(CD.Card).padding(horizontal = 28.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = CD.Clay, strokeWidth = 3.dp)
+            Text(text, Modifier.padding(top = 14.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
