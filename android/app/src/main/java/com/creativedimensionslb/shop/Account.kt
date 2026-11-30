@@ -38,7 +38,8 @@ internal const val GOOGLE_RETURN = "com.creativedimensionslb.shop://auth/callbac
 /** Thrown with a message that can be shown to the customer as is. */
 internal class ShopError(message: String, val status: Int = 0) : Exception(message)
 
-internal data class Session(val accessToken: String, val refreshToken: String, val expiresAt: Long, val userId: String, val email: String)
+internal data class Session(val accessToken: String, val refreshToken: String, val expiresAt: Long, val userId: String, val email: String,
+    val name: String = "", val avatar: String = "")
 
 internal data class Address(
     val id: String = "", val label: String = "", val fullName: String = "", val phone: String = "",
@@ -97,13 +98,14 @@ private class SessionStore(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
         val json = JSONObject(String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8))
-        Session(json.getString("a"), json.getString("r"), json.getLong("e"), json.getString("u"), json.optString("m"))
+        Session(json.getString("a"), json.getString("r"), json.getLong("e"), json.getString("u"), json.optString("m"),
+            json.optString("n"), json.optString("p"))
     }.getOrElse { prefs.edit().remove("v1").apply(); null }
 
     fun save(session: Session?) {
         if (session == null) { prefs.edit().remove("v1").apply(); return }
         val json = JSONObject().put("a", session.accessToken).put("r", session.refreshToken).put("e", session.expiresAt)
-            .put("u", session.userId).put("m", session.email).toString()
+            .put("u", session.userId).put("m", session.email).put("n", session.name).put("p", session.avatar).toString()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val sealed = cipher.iv + cipher.doFinal(json.toByteArray(Charsets.UTF_8))
@@ -174,7 +176,12 @@ internal class ShopAccount(context: Context) {
         val user = j.optJSONObject("user")
         if (access.isBlank() || refresh.isBlank() || user == null) throw ShopError("Sign-in failed. Please try again.")
         val expiresIn = j.optLong("expires_in", 3600)
-        return Session(access, refresh, System.currentTimeMillis() + expiresIn * 1000, user.optString("id"), user.optString("email"))
+        val meta = user.optJSONObject("user_metadata") ?: JSONObject()
+        fun pick(vararg keys: String) = keys.firstNotNullOfOrNull { k -> meta.optString(k).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
+        val name = listOf(pick("first_name"), pick("last_name")).filter { it.isNotBlank() }.joinToString(" ").ifBlank { pick("full_name", "name") }
+        val previous = session?.takeIf { it.userId == user.optString("id") }
+        return Session(access, refresh, System.currentTimeMillis() + expiresIn * 1000, user.optString("id"), user.optString("email"),
+            name.ifBlank { previous?.name.orEmpty() }, previous?.avatar?.ifBlank { null } ?: pick("avatar_url", "picture"))
     }
 
     private fun authMessage(reply: Reply, fallback: String): String {
@@ -292,6 +299,29 @@ internal class ShopAccount(context: Context) {
         val reply = api(if (address.id.isBlank()) "POST" else "PUT", "/api/addresses", body.toString())
         if (reply.status != 200) throw ShopError(reply.message("Couldn’t save this address."), reply.status)
         return parseAddress(reply.json().optJSONObject("address") ?: JSONObject())
+    }
+
+    /** Signs in with a Google ID token from the phone's account picker. */
+    suspend fun signInWithGoogle(idToken: String, rawNonce: String): Session = withContext(Dispatchers.IO) {
+        val reply = call("POST", "$AUTH_ORIGIN/auth/v1/token?grant_type=id_token", authHeaders(),
+            JSONObject().put("provider", GOOGLE_PROVIDER).put("id_token", idToken).put("nonce", rawNonce).toString())
+        if (reply.status != 200) throw ShopError("Couldn’t sign in with Google. Please try again.", reply.status)
+        sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
+    }
+
+    /** Picks up the name and photo from the website profile (a photo uploaded there wins over Google's). */
+    suspend fun refreshProfile(): Session? {
+        val reply = runCatching { api("GET", "/api/profile") }.getOrNull() ?: return null
+        if (reply.status != 200) return null
+        val p = reply.json().optJSONObject("profile") ?: return null
+        fun text(k: String) = p.optString(k).takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+        return lock.withLock {
+            val current = session ?: return@withLock null
+            val name = listOf(text("firstName"), text("lastName")).filter { it.isNotBlank() }.joinToString(" ").ifBlank { current.name }
+            val next = current.copy(name = name, avatar = text("avatarUrl").ifBlank { current.avatar })
+            if (next != current) { session = next; store.save(next) }
+            next
+        }
     }
 
     /** Permanently deletes the signed-in account. Past orders stay with the shop, unlinked. */

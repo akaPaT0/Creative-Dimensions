@@ -11,8 +11,8 @@ android {
         applicationId = "com.creativedimensionslb.shop"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.5.2-beta"
+        versionCode = 8
+        versionName = "0.5.3-beta"
     }
 
     buildFeatures {
@@ -59,5 +59,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material:material-icons-core")
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
 }

@@ -92,6 +92,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     var signInReason by remember { mutableStateOf<String?>(null) }
     var checkoutAfterSignIn by rememberSaveable { mutableStateOf(false) }
     var googleError by remember { mutableStateOf<String?>(null) }
+    var googleBusy by remember { mutableStateOf(false) }
     val account = remember { ShopAccount(context.applicationContext) }
     var session by remember { mutableStateOf(account.session) }
     var orders by remember { mutableStateOf<List<Order>?>(null) }
@@ -123,6 +124,9 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         try { orders = account.orders() } catch (e: CancellationException) { throw e } catch (e: ShopError) {
             if (e.status == 401) { session = null; orders = null } else ordersError = e.message
         } finally { refreshing = false }
+    }
+    LaunchedEffect(session?.userId) {
+        if (session != null) account.refreshProfile()?.let { session = it }
     }
     LaunchedEffect(authEvent) {
         val uri = authReturn ?: return@LaunchedEffect
@@ -157,7 +161,41 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
             t.startsWith("link:") -> openLink(context, Uri.parse(t.removePrefix("link:")))
         }
     }
-    fun askSignIn(reason: String? = null) { signInReason = reason; signIn = true }
+    fun googleSignedIn(s: Session) {
+        session = s; signIn = false; orders = null; googleError = null
+        toast = "Signed in"
+        if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
+    }
+    /** Android's own Google account sheet. Falls back to the browser when the phone has no Google account. */
+    fun googleSignIn(browserFallback: Boolean) {
+        if (googleBusy) return
+        googleBusy = true; googleError = null
+        scope.launch {
+            try {
+                when (val pick = pickGoogleAccount(context)) {
+                    is GooglePick.Picked -> googleSignedIn(account.signInWithGoogle(pick.idToken, pick.rawNonce))
+                    GooglePick.Cancelled -> Unit
+                    GooglePick.Unavailable -> if (browserFallback && !openLink(context, Uri.parse(account.googleSignInUrl())))
+                        googleError = "Couldn’t open Google sign-in. Install or enable a browser."
+                }
+            } catch (e: CancellationException) { throw e } catch (e: ShopError) {
+                googleError = e.message
+                if (browserFallback) openLink(context, Uri.parse(account.googleSignInUrl()))
+            } finally { googleBusy = false }
+        }
+    }
+    fun askSignIn(reason: String? = null) { signInReason = reason; signIn = true; googleSignIn(browserFallback = false) }
+    // Like the website's Google prompt: offer the phone's Google account once a day while signed out.
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("shop_google_prompt", android.content.Context.MODE_PRIVATE)
+        if (session == null && System.currentTimeMillis() - prefs.getLong("at", 0) > 86_400_000L) {
+            kotlinx.coroutines.delay(1500)
+            if (session == null && !signIn && !checkout) {
+                prefs.edit().putLong("at", System.currentTimeMillis()).apply()
+                googleSignIn(browserFallback = false)
+            }
+        }
+    }
     fun sessionEnded() {
         session = null; orders = null; checkout = false
         askSignIn("Your session ended. Please sign in again.")
@@ -266,7 +304,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                                     if (q <= 0) next.removeAt(i) else next[i] = next[i].copy(quantity = q.coerceAtMost(MAX_QUANTITY))
                                     saveCart(next)
                                 }, onCheckout = { checkout = true }, onTarget = ::target)
-                            Tab.Account -> AccountScreen(accountState, session?.email, likes.size, onSignIn = { askSignIn() },
+                            Tab.Account -> AccountScreen(accountState, session?.email, session?.name.orEmpty(), session?.avatar.orEmpty(), likes.size, onSignIn = { askSignIn() },
                                 onFavourites = { push(Page("favourites")) }, onOrders = ::openOrders,
                                 onAddresses = { push(Page("addresses")) },
                                 onSignOut = { scope.launch { account.signOut(); session = null; orders = null; toast = "Signed out" } },
@@ -327,10 +365,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                 },
                 onOpenOrder = { order -> checkout = false; stack.clear(); tab = Tab.Account; push(Page("orders")); push(Page("order", order.id)); ordersLoad++ },
                 onSessionEnded = ::sessionEnded) { checkout = false }
-            if (signIn) SignInSheet(account, signInReason, googleError, onGoogle = {
-                googleError = null
-                if (!openLink(context, Uri.parse(account.googleSignInUrl()))) googleError = "Couldn’t open Google sign-in. Install or enable a browser."
-            }, onSignedIn = { s ->
+            if (signIn) SignInSheet(account, signInReason, googleError, onGoogle = { googleSignIn(browserFallback = true) }, onSignedIn = { s ->
                 session = s; signIn = false; orders = null
                 toast = "Signed in"
                 if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
@@ -471,7 +506,7 @@ private fun CustomScreen(state: LazyListState, onStart: () -> Unit) {
 // ── Account tab ────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun AccountScreen(state: LazyListState, email: String?, favourites: Int, onSignIn: () -> Unit, onFavourites: () -> Unit,
+private fun AccountScreen(state: LazyListState, email: String?, name: String, avatar: String, favourites: Int, onSignIn: () -> Unit, onFavourites: () -> Unit,
     onOrders: () -> Unit, onAddresses: () -> Unit, onSignOut: () -> Unit, onDelete: suspend () -> String?, onTarget: (String) -> Unit) {
     val chrome = LocalChrome.current
     var confirmDelete by remember { mutableStateOf(false) }
@@ -485,11 +520,14 @@ private fun AccountScreen(state: LazyListState, email: String?, favourites: Int,
             Card(Modifier.padding(top = 20.dp).fillMaxWidth(), RoundedCornerShape(20.dp), fill = CD.Card) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(48.dp).clip(CircleShape).background(CD.Clay.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
-                        if (email != null) Text(email.take(1).uppercase(), color = CD.Clay, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        if (email != null) Text((name.ifBlank { email }).take(1).uppercase(), color = CD.Clay, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         else Icon(Lucide.User, null, Modifier.size(22.dp), tint = CD.Clay)
+                        if (email != null && avatar.startsWith("https://")) coil3.compose.AsyncImage(avatar, "Profile photo",
+                            Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                        Text(if (email != null) "Signed in" else "Guest", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (email != null) name.ifBlank { "Signed in" } else "Guest", fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(email ?: "Sign in to order, track orders and save addresses.", color = CD.w(.55f), fontSize = 13.sp,
                             lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
