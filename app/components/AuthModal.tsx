@@ -13,6 +13,27 @@ type Props = {
   onClose: () => void;
 };
 
+// The shop's password policy (Supabase), shown while creating an account.
+const PASSWORD_RULES: Array<[string, (password: string) => boolean]> = [
+  ["At least 8 characters", (p) => p.length >= 8],
+  ["A lowercase letter", (p) => /[a-z]/.test(p)],
+  ["A capital letter", (p) => /[A-Z]/.test(p)],
+  ["A number", (p) => /[0-9]/.test(p)],
+];
+
+function friendlyAuthError(raw: string, signingUp: boolean) {
+  const text = raw.toLowerCase();
+  if (raw === "user_already_exists" || text.includes("already registered"))
+    return "You already have an account with this email. Sign in instead.";
+  if (text.includes("invalid login credentials"))
+    return "Wrong email or password. New here? Create an account. If you joined with Google, use Sign in with Google.";
+  if (text.includes("email not confirmed")) return "Confirm your email first: open the link we sent you.";
+  if (text.includes("password should") || text.includes("weak"))
+    return "Use at least 8 characters with a capital letter, a lowercase letter and a number.";
+  if (text.includes("rate limit") || text.includes("too many")) return "Too many attempts. Wait a few minutes and try again.";
+  return signingUp ? "Couldn\u2019t create the account. Please try again." : "Couldn\u2019t sign in. Please try again.";
+}
+
 export default function AuthModal({ open, mode = "sign-in", onClose }: Props) {
   const { signIn, signUp } = useSupabaseAuth();
   const [authMode, setAuthMode] = useState<NonNullable<Props["mode"]> | "forgot-password">(mode);
@@ -66,6 +87,12 @@ export default function AuthModal({ open, mode = "sign-in", onClose }: Props) {
       return;
     }
 
+    if (authMode === "sign-up" && !PASSWORD_RULES.every(([, ok]) => ok(password))) {
+      setLoading(false);
+      setMessage("Your password needs everything in the list below it.");
+      return;
+    }
+
     const result =
       authMode === "sign-up"
         ? await signUp(email.trim(), password)
@@ -73,12 +100,12 @@ export default function AuthModal({ open, mode = "sign-in", onClose }: Props) {
 
     setLoading(false);
     if (result.error) {
-      setMessage(result.error);
+      setMessage(friendlyAuthError(result.error, authMode === "sign-up"));
       return;
     }
 
     if (authMode === "sign-up") {
-      setMessage("Check your email to confirm your account.");
+      setMessage("Check your email for a confirmation link. It can take a minute and may land in Spam.");
       return;
     }
 
@@ -155,12 +182,27 @@ export default function AuthModal({ open, mode = "sign-in", onClose }: Props) {
           {authMode !== "forgot-password" && <input
             type="password"
             required
-            minLength={6}
+            minLength={authMode === "sign-up" ? 8 : 1}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="Password"
+            placeholder={authMode === "sign-up" ? "Create a password" : "Password"}
+            autoComplete={authMode === "sign-up" ? "new-password" : "current-password"}
             className="rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-white outline-none placeholder:text-white/35"
           />}
+          {authMode === "sign-up" && (
+            <ul className="grid gap-1.5 text-sm" aria-label="Password requirements">
+              {PASSWORD_RULES.map(([label, ok]) => {
+                const met = ok(password);
+                return (
+                  <li key={label} className={`flex items-center gap-2 ${met ? "text-white/85" : "text-white/50"}`}>
+                    <span aria-hidden="true" className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${
+                      met ? "bg-emerald-500 text-white" : "bg-white/10"}`}>{met ? "\u2713" : ""}</span>
+                    {label}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
 
         {authMode === "sign-in" && (
