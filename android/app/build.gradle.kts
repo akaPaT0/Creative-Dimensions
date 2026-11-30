@@ -15,6 +15,15 @@ android {
         versionName = "0.6.0-beta"
     }
 
+    buildTypes {
+        release {
+            // Shrink and optimise the store build (much smaller download).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
