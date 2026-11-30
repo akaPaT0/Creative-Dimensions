@@ -210,7 +210,7 @@ internal class ShopAccount(context: Context) {
 
     /** Creates the account. Returns true when the email still needs confirming (the shop requires it). */
     suspend fun signUp(email: String, password: String): Boolean = withContext(Dispatchers.IO) {
-        val redirect = enc("$SHOP_ORIGIN/sign-in")
+        val redirect = enc(GOOGLE_RETURN)
         val reply = call("POST", "$AUTH_ORIGIN/auth/v1/signup?redirect_to=$redirect", authHeaders(),
             JSONObject().put("email", email.trim().lowercase()).put("password", password).toString())
         if (reply.status !in 200..299) throw ShopError(authMessage(reply, "Couldn’t create the account. Please try again."), reply.status)
@@ -245,6 +245,25 @@ internal class ShopAccount(context: Context) {
         if (reply.status in 400..499) throw ShopError("Google sign-in expired. Please try again.", reply.status)
         if (reply.status != 200) throw ShopError("Couldn’t finish Google sign-in. Please try again.", reply.status)
         sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
+    }
+
+    /** True when the app was opened from a sign-up confirmation email (tokens in the link's fragment). */
+    fun isEmailLink(uri: Uri) = uri.encodedFragment?.let { "access_token=" in it || "error=" in it } == true
+
+    /** Signs in from the confirmation email link that reopened the app. */
+    suspend fun finishEmailLink(uri: Uri): Session = withContext(Dispatchers.IO) {
+        val params = Uri.parse("https://link.local/?" + uri.encodedFragment.orEmpty())
+        params.getQueryParameter("error_description")?.let { throw ShopError(
+            if (params.getQueryParameter("error_code") == "otp_expired") "That confirmation link has expired. Sign in to get a new one."
+            else "That confirmation link didn\u2019t work. Please sign in.") }
+        val access = params.getQueryParameter("access_token")
+        val refresh = params.getQueryParameter("refresh_token")
+        if (access.isNullOrBlank() || refresh.isNullOrBlank()) throw ShopError("That confirmation link didn\u2019t work. Please sign in.")
+        val user = call("GET", "$AUTH_ORIGIN/auth/v1/user", authHeaders() + ("Authorization" to "Bearer $access"))
+        if (user.status != 200) throw ShopError("That confirmation link has expired. Please sign in.", user.status)
+        val body = JSONObject().put("access_token", access).put("refresh_token", refresh)
+            .put("expires_in", params.getQueryParameter("expires_in")?.toLongOrNull() ?: 3600).put("user", user.json())
+        sessionFrom(Reply(200, body.toString())).also { lock.withLock { session = it; store.save(it) } }
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {

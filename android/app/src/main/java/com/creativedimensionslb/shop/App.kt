@@ -149,10 +149,12 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         if (authEvent == 0) return@LaunchedEffect
         googleStage = "Signing you in…"
         try {
-            session = account.finishGoogleSignIn(uri); signIn = false; orders = null; googleError = null
+            session = if (account.isEmailLink(uri)) account.finishEmailLink(uri) else account.finishGoogleSignIn(uri)
+            signIn = false; orders = null; googleError = null
             toast = "Signed in"
             if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
         } catch (e: CancellationException) { throw e } catch (e: ShopError) { googleError = e.message; signIn = true }
+        catch (e: Exception) { googleError = "That sign-in link didn’t work. Please sign in."; signIn = true }
         finally { googleStage = null }
     }
     LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
@@ -209,6 +211,9 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
             } catch (e: CancellationException) { throw e } catch (e: ShopError) {
                 googleError = e.message
                 if (thenSheet) signIn = true else if (browserFallback) openLink(context, Uri.parse(account.googleSignInUrl()))
+            } catch (e: Exception) {
+                googleError = "Google sign-in didn’t work. Please try again."
+                if (thenSheet || browserFallback) signIn = true
             } finally { googleBusy = false; googleStage = null }
         }
     }

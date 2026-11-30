@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
@@ -11,8 +11,8 @@ android {
         applicationId = "com.creativedimensionslb.shop"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.6.3-beta"
+        versionCode = 19
+        versionName = "0.6.4-beta"
     }
 
     buildTypes {

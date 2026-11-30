@@ -117,7 +117,7 @@ internal fun SignInSheet(account: ShopAccount, reason: String?, googleError: Str
                     Icon(Lucide.Mail, null, Modifier.size(24.dp), tint = CD.Clay)
                 }
                 Text("Check your email", Modifier.padding(top = 16.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("We sent a confirmation link to $sentTo. Open it, then come back and sign in.",
+                Text("We sent a confirmation link to $sentTo. Open it on this phone and the app signs you in.",
                     Modifier.padding(top = 6.dp), color = CD.w(.6f), fontSize = 14.sp, lineHeight = 20.sp)
                 PrimaryButton("Back to sign in", Modifier.fillMaxWidth().padding(top = 20.dp)) {
                     creating = false; sentTo = null; password = ""
