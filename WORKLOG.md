@@ -1,5 +1,12 @@
 # Worklog
 
+## 2026-11-30 · Add Google sign-in to the website
+
+- Requested the Google option in the web modal on a separate branch while Android development continues. Created `codex/web-google-sign-in` from `24505f4`. Ubuntu SSH timed out, so the branch was developed in a clean Windows worktree.
+- Added the Google button to `AuthModal.tsx`, a PKCE return flow under `app/auth/callback` and `app/lib/supabase`, and return-path regression coverage. The existing shop browser client receives the verified OAuth session and sets its normal session cookie.
+- Production build, focused ESLint, and all 14 Node tests passed. Chrome verified desktop and mobile forms and the live redirect to Google. HTTP checks confirmed no-store and no-referrer callback headers. A simulated provider verified cancellation, an unsolicited callback, successful session handoff, persistence after reload, and logout.
+- Confirmed that Supabase accepts the localhost callback and falls back to the Canvas Site URL for the unlisted production callback. Add the exact shop URL during the web release and test with a real Google account before promotion.
+
 ## 2026-11-29 · Production rollout stopped at backup gate
 
 - Approved steps 1–6 with rollback compatibility, a recoverable database and policy baseline, and synthetic testing isolated from customers and analytics. Current www and apex both resolve to the expected old deployment. Supabase connector readback confirmed PostgreSQL 17 and the Free plan. Canvas project and asset listing succeeded.

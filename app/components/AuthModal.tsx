@@ -1,9 +1,11 @@
 "use client";
 
 import { FormEvent, useCallback, useState } from "react";
+import Image from "next/image";
 import { X } from "lucide-react";
 import Turnstile from "@/app/components/Turnstile";
 import { useSupabaseAuth } from "@/app/lib/supabase/auth-client";
+import { startGoogleSignIn } from "@/app/lib/supabase/google-sign-in";
 
 type Props = {
   open: boolean;
@@ -17,6 +19,7 @@ export default function AuthModal({ open, mode = "sign-in", onClose }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [message, setMessage] = useState("");
 
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -26,8 +29,21 @@ export default function AuthModal({ open, mode = "sign-in", onClose }: Props) {
 
   if (!open) return null;
 
+  async function signInWithGoogle() {
+    setMessage("");
+    setGoogleLoading(true);
+    try {
+      await startGoogleSignIn();
+    } catch {
+      setMessage("Could not open Google sign-in. Please try again.");
+    } finally {
+      setGoogleLoading(false);
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (loading || googleLoading) return;
     setLoading(true);
     setMessage("");
 
@@ -80,7 +96,7 @@ export default function AuthModal({ open, mode = "sign-in", onClose }: Props) {
 
       <form
         onSubmit={submit}
-        className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#0D0D0D]/95 p-5 text-white shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+        className="relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#0D0D0D]/95 p-5 text-white shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -99,6 +115,33 @@ export default function AuthModal({ open, mode = "sign-in", onClose }: Props) {
             <X size={16} />
           </button>
         </div>
+
+        {authMode !== "forgot-password" && (
+          <>
+            <div className="mt-5 flex justify-center">
+              <button
+                type="button"
+                disabled={loading || googleLoading}
+                aria-busy={googleLoading}
+                onClick={signInWithGoogle}
+                className="rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF8B64] enabled:hover:brightness-90 disabled:opacity-60"
+              >
+                <Image
+                  src="/sign-in-with-google.png"
+                  alt="Sign in with Google"
+                  width={180}
+                  height={40}
+                  unoptimized
+                />
+              </button>
+            </div>
+            <div className="mt-4 flex items-center gap-3 text-sm text-white/60">
+              <span className="h-px flex-1 bg-white/15" />
+              <span>or use email</span>
+              <span className="h-px flex-1 bg-white/15" />
+            </div>
+          </>
+        )}
 
         <div className="mt-5 grid gap-3">
           <input
@@ -138,7 +181,7 @@ export default function AuthModal({ open, mode = "sign-in", onClose }: Props) {
 
         <button
           type="submit"
-          disabled={loading || (authMode === "forgot-password" && needsBotCheck && !turnstileToken)}
+          disabled={loading || googleLoading || (authMode === "forgot-password" && needsBotCheck && !turnstileToken)}
           className="mt-5 w-full rounded-xl bg-[#FF8B64] px-4 py-3 font-medium text-black transition hover:opacity-90 disabled:opacity-60"
         >
           {loading ? "Working..." : authMode === "forgot-password" ? "Send reset link" : authMode === "sign-up" ? "Create account" : "Sign in"}

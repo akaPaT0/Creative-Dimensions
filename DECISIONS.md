@@ -1,5 +1,10 @@
 # Decisions
 
+## 2026-11-30 · Google sign-in uses the existing web customer session
+
+- Use the shop-specific Supabase provider `custom:creative-dimensions-google` with SHA-256 PKCE. Keep its verifier and return path in tab storage and transfer the successful session into the shop's existing browser client. Email/password, signup confirmation and reset keep their separate existing flows.
+- Use the exact callback `https://www.creativedimensionslb.com/auth/callback`. Add it to the shared project's redirect allowlist as part of the web release. Keep the project's Site URL, default Google provider and shared mail settings.
+
 ## 2026-11-29 · Protect the shop within the shared Supabase project
 
 - Use service-only PostgreSQL quotas and serialized checkout so instances share enforcement. Keep the existing database, price validation and order shape. Use independent short and long application quotas where appropriate.

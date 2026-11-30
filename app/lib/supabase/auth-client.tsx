@@ -33,7 +33,7 @@ function getMessage(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 
-function syncTokenCookie(session: Session | null) {
+export function syncTokenCookie(session: Session | null) {
   if (typeof document === "undefined") return;
   // On the live (https) site the login cookie is never sent over plain http.
   const secure = window.location.protocol === "https:" ? "; Secure" : "";
