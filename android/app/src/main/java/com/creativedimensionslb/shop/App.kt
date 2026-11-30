@@ -180,12 +180,12 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
     }
     /** Android's own Google account sheet. Falls back to the browser when the phone has no Google account. */
-    fun googleSignIn(browserFallback: Boolean) {
+    fun googleSignIn(browserFallback: Boolean, explicit: Boolean = browserFallback) {
         if (googleBusy) return
         googleBusy = true; googleError = null
         scope.launch {
             try {
-                when (val pick = pickGoogleAccount(context, explicit = browserFallback)) {
+                when (val pick = pickGoogleAccount(context, explicit = explicit)) {
                     is GooglePick.Picked -> googleSignedIn(account.signInWithGoogle(pick.idToken, pick.rawNonce))
                     GooglePick.Cancelled -> context.getSharedPreferences("shop_google_prompt", android.content.Context.MODE_PRIVATE)
                         .edit().putLong("dismissed", System.currentTimeMillis()).apply()
@@ -198,7 +198,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
             } finally { googleBusy = false }
         }
     }
-    fun askSignIn(reason: String? = null) { signInReason = reason; signIn = true; googleSignIn(browserFallback = false) }
+    fun askSignIn(reason: String? = null) { signInReason = reason; signIn = true; googleSignIn(browserFallback = false, explicit = true) }
     // Like the website's Google prompt: offer the phone's Google accounts each time the app opens signed out,
     // unless the customer closed that sheet in the last day.
     LaunchedEffect(Unit) {

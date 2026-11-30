@@ -51,7 +51,7 @@ internal suspend fun pickGoogleAccount(activity: Context, explicit: Boolean = fa
     fun idOption(lastUsedOnly: Boolean) = GetGoogleIdOption.Builder()
         .setServerClientId(GOOGLE_WEB_CLIENT_ID)
         .setFilterByAuthorizedAccounts(lastUsedOnly)
-        .setAutoSelectEnabled(lastUsedOnly)
+        .setAutoSelectEnabled(false)
         .setNonce(hashed)
         .build()
     val full = GetSignInWithGoogleOption.Builder(GOOGLE_WEB_CLIENT_ID).setNonce(hashed).build()

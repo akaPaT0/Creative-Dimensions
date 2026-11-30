@@ -108,7 +108,7 @@ internal fun HomeScreen(
     val featured = products?.filter { it.featured }?.take(10)
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = LocalChrome.current.bottom + 32.dp)) {
         // The app's own tabs and Custom screen replace the website's hero buttons.
-        item(key = "top") { Spacer(Modifier.height(LocalChrome.current.top - 8.dp)) }
+        item(key = "top") { Spacer(Modifier.height(LocalChrome.current.top + 14.dp)) }
         if (offline) item(key = "offline") { OfflineBar(onRetry, Modifier.padding(16.dp, 24.dp, 16.dp, 0.dp)) }
         if (seasons.isNotEmpty()) item(key = "season") { SeasonalSection(seasons, products, onCategory) }
         else {
