@@ -90,7 +90,8 @@ export async function GET(req: Request) {
     const allOrders = ordersData ?? [];
 
     // Get unique user IDs from the orders
-    const userIds = [...new Set(allOrders.map((o) => String(o.user_id)))].filter(Boolean);
+    // Orders of deleted accounts are kept with no user.
+    const userIds = [...new Set(allOrders.map((o) => (o.user_id ? String(o.user_id) : "")))].filter(Boolean);
 
     const userMap = new Map<string, { fullName: string; email: string }>();
     if (userIds.length) {
@@ -101,7 +102,7 @@ export async function GET(req: Request) {
 
     const rows: AdminOrderRow[] = allOrders.map((o) => {
       const userId = String(o.user_id ?? "");
-      const userInfo = userMap.get(userId) ?? { fullName: "Unknown", email: "" };
+      const userInfo = userMap.get(userId) ?? { fullName: userId ? "Unknown" : "Deleted account", email: "" };
       const items = Array.isArray(o.items) ? o.items : [];
       const itemsCount = items.reduce((sum: number, item: Record<string, unknown>) => sum + asNumber(item.quantity), 0);
       const invoice = (o.invoice ?? {}) as Record<string, unknown>;

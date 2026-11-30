@@ -1,5 +1,12 @@
 # Worklog
 
+## 2026-11-30 · Self-service account deletion
+
+- Owner approved keeping past orders unlinked when a customer deletes their account (Play requires in-app and web deletion). Branch `claude/account-deletion` from `codex/web-google-sign-in` 4750f39.
+- Applied migration `cd_keep_orders_on_account_deletion` (`supabase-account-deletion.sql`): `orders.user_id` nullable with `on delete set null`; `cd_shop_customers` ignores unlinked orders. Readback: set null, nullable, 1 order and 67 products unchanged, anon cannot execute.
+- Added `POST /api/account/delete` (Bearer or same-origin cookie, `{confirm:"DELETE"}`, rate limited, refuses the shop admin and logins with Canvas, mailbox or company data), the public `/delete-account` page, links from Privacy and the account Profile tab, and "Deleted account" in admin orders for unlinked orders.
+- Build, TypeScript, focused ESLint and all 14 tests passed.
+
 ## 2026-11-30 · Add Google sign-in to the website
 
 - Requested the Google option in the web modal on a separate branch while Android development continues. Created `codex/web-google-sign-in` from `24505f4`. Ubuntu SSH timed out, so the branch was developed in a clean Windows worktree.

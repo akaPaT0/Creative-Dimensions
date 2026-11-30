@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-11-30 · Account deletion keeps orders unlinked
+
+- Deleting an account removes the login, profile, addresses, likes and wishlist and keeps orders with `user_id` null for business records. Logins shared with Canvas, mailboxes or companies are deleted by support, not self-service, because the identity is shared across apps.
+
 ## 2026-11-30 · Google sign-in uses the existing web customer session
 
 - Use the shop-specific Supabase provider `custom:creative-dimensions-google` with SHA-256 PKCE. Keep its verifier and return path in tab storage and transfer the successful session into the shop's existing browser client. Email/password, signup confirmation and reset keep their separate existing flows.

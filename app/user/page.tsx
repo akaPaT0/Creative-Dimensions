@@ -1005,6 +1005,14 @@ function AccountPanel() {
             )}
           </form>
         )}
+        {tab === "profile" && (
+          <p className="mt-4 text-sm text-white/45">
+            Want to leave?{" "}
+            <Link href="/delete-account" className="text-white/70 underline underline-offset-4 hover:text-white">
+              Delete your account
+            </Link>
+          </p>
+        )}
       </div>
     </div>
   );
