@@ -69,7 +69,7 @@ const securityHeaders = [
   // stops page code from sending the signed-in session to unknown servers.
   { key: "Content-Security-Policy", value: contentSecurityPolicy },
   // Browsers must use https for this site and its subdomains for the next two years.
-  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  { key: "Strict-Transport-Security", value: "max-age=63072000" },
   // Browsers must trust the declared file type and not guess.
   { key: "X-Content-Type-Options", value: "nosniff" },
   // Other sites only learn our domain, never the full page address.
