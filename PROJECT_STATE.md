@@ -1,5 +1,9 @@
 # Project state
 
+## Content Security Policy branch (2026-12-01)
+
+- `claude/csp` adds a full CSP and HSTS in `next.config.ts` (see WORKLOG). Unreleased. Before release, check a Vercel preview: Google sign-in round trip, a signed-in account page, a real Turnstile challenge and the 3D previews. Vercel preview toolbar (vercel.live) is intentionally not allowed. Any new third-party script, API, image host or embed must be added to the policy.
+
 ## Website Google sign-in branch (2026-11-30)
 
 - `codex/web-google-sign-in`, based on the security-hardened build `24505f4`, adds Google to the existing web sign-in and signup modal. The shop uses its existing Supabase customer session. The older `codex/creative-dimensions-google-sign-in` draft predates the current shop and is superseded for this feature.
