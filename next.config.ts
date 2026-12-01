@@ -1,14 +1,75 @@
 import type { NextConfig } from "next";
 import { GOOGLE_CALLBACK_PATH } from "./app/lib/supabase/google-navigation";
+import { savedLinks } from "./app/data/links";
+
+// Our Supabase project (database, sign-in, storage). Read at build time; falls back to the live project.
+const supabaseOrigin = (() => {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || "").origin;
+  } catch {
+    return "https://ypevaawhxhupjxjgkwdp.supabase.co";
+  }
+})();
+const supabaseRealtime = supabaseOrigin.replace(/^http/, "ws");
+// Cloudflare Turnstile bot check (password reset, reviews, custom requests).
+const turnstile = "https://challenges.cloudflare.com";
+// Product photos and models uploaded before Supabase storage was used.
+const vercelBlob = "https://*.public.blob.vercel-storage.com https://blob.vercel-storage.com";
+// Profile photos of customers who signed in with Google.
+const googleAvatars = "https://lh3.googleusercontent.com";
+// Lighting files for the 3D previews (custom quote, model customizer), loaded by @react-three/drei.
+// raw.githack.com redirects to raw.githubusercontent.com. Data only: neither may run scripts.
+const dreiAssets = "https://raw.githack.com https://raw.githubusercontent.com";
+// The /links page shows each saved site's own favicon (Canva's redirects to its static host).
+const linkFavicons = [
+  ...new Set(savedLinks.map((link) => new URL(link.url).origin)),
+  "https://static.canva.com",
+].join(" ");
+// The development server needs eval for fast refresh; production builds never get it.
+const devEval = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+
+const contentSecurityPolicy = [
+  // Anything not listed below may only come from our own site.
+  "default-src 'self'",
+  // Scripts: our own files, Next.js's inline start-up code, and the Turnstile bot check. Nothing else may run.
+  `script-src 'self' 'unsafe-inline'${devEval} ${turnstile}`,
+  // Where page code may send or fetch data: our site, Supabase (incl. live updates), 3D lighting files.
+  `connect-src 'self' blob: ${supabaseOrigin} ${supabaseRealtime} ${dreiAssets}`,
+  // Images: our site, local previews, Supabase/Vercel storage, Google profile photos, /links favicons.
+  `img-src 'self' data: blob: ${supabaseOrigin} ${vercelBlob} ${googleAvatars} ${linkFavicons}`,
+  // Audio/video: our site and Supabase storage.
+  `media-src 'self' blob: ${supabaseOrigin}`,
+  // Styles: our CSS plus inline styles set by React components.
+  "style-src 'self' 'unsafe-inline'",
+  // Fonts are bundled with the site by next/font.
+  "font-src 'self' data:",
+  // Only the Turnstile bot check may be shown inside a frame on our pages.
+  `frame-src ${turnstile}`,
+  // Background workers only from our site or created by our own code (3D model decoding).
+  "worker-src 'self' blob:",
+  // The web app manifest comes from our site.
+  "manifest-src 'self'",
+  // No other website may show our pages inside a frame (stops "clickjacking" on admin/checkout).
+  "frame-ancestors 'none'",
+  // Relative links cannot be pointed at another site by an injected <base> tag.
+  "base-uri 'self'",
+  // No Flash/Java-style plugins.
+  "object-src 'none'",
+  // Forms may only submit to our own site.
+  "form-action 'self'",
+  // Any http:// resource is fetched over https:// instead.
+  "upgrade-insecure-requests",
+].join("; ");
 
 // Sent with every response.
 const securityHeaders = [
   // No other website may show our pages inside a frame (stops "clickjacking" on admin/checkout).
   { key: "X-Frame-Options", value: "DENY" },
-  {
-    key: "Content-Security-Policy",
-    value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
-  },
+  // Which sites the browser may load scripts, data and images from: blocks injected scripts and
+  // stops page code from sending the signed-in session to unknown servers.
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
+  // Browsers must use https for this site and its subdomains for the next two years.
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
   // Browsers must trust the declared file type and not guess.
   { key: "X-Content-Type-Options", value: "nosniff" },
   // Other sites only learn our domain, never the full page address.

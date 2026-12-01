@@ -1,5 +1,10 @@
 # Worklog
 
+## 2026-12-01 · Content Security Policy and HSTS
+
+- Branch `claude/csp` from `origin/main`. `next.config.ts` now sends a full CSP (default-src 'self'; scripts only from the site, inline Next.js bootstrap and Turnstile; data only to the site, Supabase https/wss and the drei 3D lighting files; images from the site, Supabase/Vercel Blob storage, Google avatars and /links favicons) plus `Strict-Transport-Security: max-age=63072000; includeSubDomains`. 'unsafe-eval' is added only for `next dev`.
+- Verified with typecheck, ESLint on the changed file, `next build`, curl headers on key pages, and headless Chrome through a local proxy that collected CSP reports: a canary page proved foreign script, image and fetch are blocked; home, shop, categories, products, cart, checkout, sign-in/up, account, admin, custom quote, customize models, links, review (Turnstile with Cloudflare's public test key) and reviews produced no violations. Not pushed or deployed.
+
 ## 2026-11-30 · Self-service account deletion
 
 - Owner approved keeping past orders unlinked when a customer deletes their account (Play requires in-app and web deletion). Branch `claude/account-deletion` from `codex/web-google-sign-in` 4750f39.
