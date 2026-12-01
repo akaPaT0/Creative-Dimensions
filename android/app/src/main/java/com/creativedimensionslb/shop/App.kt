@@ -212,7 +212,9 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                 }
             } catch (e: CancellationException) { throw e } catch (e: ShopError) {
                 googleError = e.message
-                if (thenSheet) signIn = true else if (browserFallback) openLink(context, Uri.parse(account.googleSignInUrl()))
+                if (thenSheet) signIn = true
+                else if (browserFallback && !openLink(context, Uri.parse(account.googleSignInUrl())))
+                    googleError = "Couldn’t open Google sign-in. Install or enable a browser."
             } catch (e: Exception) {
                 googleError = "Google sign-in didn’t work. Please try again."
                 if (thenSheet || browserFallback) signIn = true
@@ -406,11 +408,8 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                 onOpenOrder = { order -> checkout = false; stack.clear(); tab = Tab.Account; push(Page("orders")); push(Page("order", order.id)); ordersLoad++ },
                 onSessionEnded = ::sessionEnded) { checkout = false }
             googleStage?.let { SignInLoading(it) }
-            if (signIn) SignInSheet(account, signInReason, googleError, onGoogle = {
-                googleError = null
-                if (!openLink(context, Uri.parse(account.googleSignInUrl())))
-                    googleError = "Couldn\u2019t open Google sign-in. Install or enable a browser."
-            }, onSignedIn = { s ->
+            // The phone's own Google account picker; the browser only if it can't be used or the server rejects it.
+            if (signIn) SignInSheet(account, signInReason, googleError, onGoogle = { googleSignIn(browserFallback = true) }, onSignedIn = { s ->
                 session = s; signIn = false; orders = null
                 toast = "Signed in"
                 if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
