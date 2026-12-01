@@ -94,6 +94,8 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     var signInReason by remember { mutableStateOf<String?>(null) }
     var checkoutAfterSignIn by rememberSaveable { mutableStateOf(false) }
     var googleError by remember { mutableStateOf<String?>(null) }
+    /** Why an email link that opened the app couldn't sign in, shown at the top of the sign-in sheet. */
+    var linkProblem by remember { mutableStateOf<LinkProblem?>(null) }
     var googleBusy by remember { mutableStateOf(false) }
     /** Full-screen “Opening Google…” / “Signing you in…” while Google sign-in works. */
     var googleStage by remember { mutableStateOf<String?>(null) }
@@ -151,11 +153,15 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         if (authEvent == 0) return@LaunchedEffect
         googleStage = "Signing you in…"
         try {
-            session = if (account.isEmailLink(uri)) account.finishEmailLink(uri) else account.finishGoogleSignIn(uri)
-            signIn = false; orders = null; googleError = null
+            session = account.finishAuthLink(uri)
+            signIn = false; orders = null; googleError = null; linkProblem = null
             toast = "Signed in"
             if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
-        } catch (e: CancellationException) { throw e } catch (e: ShopError) { googleError = e.message; signIn = true }
+        } catch (e: CancellationException) { throw e } catch (e: LinkProblem) {
+            // A link that can't sign in changes nothing: a signed-in customer stays signed in.
+            if (session != null) toast = "That link can’t be used. You’re still signed in."
+            else { linkProblem = e; googleError = null; signIn = true }
+        } catch (e: ShopError) { googleError = e.message; signIn = true }
         catch (e: Exception) { googleError = "That sign-in link didn’t work. Please sign in."; signIn = true }
         finally { googleStage = null }
     }
@@ -409,11 +415,14 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                 onSessionEnded = ::sessionEnded) { checkout = false }
             googleStage?.let { SignInLoading(it) }
             // The phone's own Google account picker; the browser only if it can't be used or the server rejects it.
-            if (signIn) SignInSheet(account, signInReason, googleError, onGoogle = { googleSignIn(browserFallback = true) }, onSignedIn = { s ->
-                session = s; signIn = false; orders = null
+            if (signIn) SignInSheet(account, signInReason, googleError, linkProblem?.message, linkProblem?.email.orEmpty(),
+                onGoogle = { googleSignIn(browserFallback = true) }, onSignedIn = { s ->
+                session = s; signIn = false; orders = null; linkProblem = null
                 toast = "Signed in"
                 if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
-            }, onForgot = { openLink(context, Uri.parse("$SHOP_ORIGIN/sign-in")) }) { signIn = false; checkoutAfterSignIn = false; googleError = null }
+            }, onForgot = { openLink(context, Uri.parse("$SHOP_ORIGIN/sign-in")) }) {
+                signIn = false; checkoutAfterSignIn = false; googleError = null; linkProblem = null
+            }
         }
     }
 }

@@ -87,16 +87,24 @@ private val PASSWORD_RULES = listOf<Pair<String, (String) -> Boolean>>(
 )
 
 @Composable
-internal fun SignInSheet(account: ShopAccount, reason: String?, googleError: String?, onGoogle: () -> Unit, onSignedIn: (Session) -> Unit,
-    onForgot: () -> Unit, onDismiss: () -> Unit) {
+internal fun SignInSheet(account: ShopAccount, reason: String?, googleError: String?, linkMessage: String?, linkEmail: String,
+    onGoogle: () -> Unit, onSignedIn: (Session) -> Unit, onForgot: () -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var creating by rememberSaveable { mutableStateOf(false) }
-    var email by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf(linkEmail) }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<ShopError?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var sentTo by rememberSaveable { mutableStateOf<String?>(null) }
+    // An email link that couldn't sign in: go to the Sign in tab with the email filled in, ready for the password.
+    var linkHandled by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(linkMessage) {
+        if (linkMessage == null || linkMessage == linkHandled) return@LaunchedEffect
+        linkHandled = linkMessage
+        creating = false; sentTo = null; error = null; notice = null; password = ""
+        if (linkEmail.isNotBlank()) email = linkEmail
+    }
     val mail = email.trim()
     val validEmail = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$").matches(mail)
     val strong = PASSWORD_RULES.all { it.second(password) }
@@ -166,6 +174,7 @@ internal fun SignInSheet(account: ShopAccount, reason: String?, googleError: Str
                     }
                 }
             }
+            linkMessage?.let { ErrorBox(it) }
             reason?.let { Text(it, color = CD.w(.7f), fontSize = 14.sp, lineHeight = 20.sp) }
             Column { FieldLabel("Email"); SheetInput(email, { email = it.take(254); error = null }, "you@example.com", keyboard = KeyboardType.Email) }
             Column {

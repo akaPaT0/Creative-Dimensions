@@ -38,6 +38,20 @@ internal const val GOOGLE_RETURN = "com.creativedimensionslb.shop://auth/callbac
 /** Thrown with a message that can be shown to the customer as is. */
 internal open class ShopError(message: String, val status: Int = 0, val code: String = "") : Exception(message)
 
+/** An email sign-in link that can't sign in. [email] is the address the latest confirmation email went to, for the sign-in form. */
+internal class LinkProblem(message: String, val email: String = "") : ShopError(message)
+
+internal const val LINK_EXPIRED = "This sign-in link has expired. Sign in with your email and password, or ask for a new link."
+
+/** A random PKCE code verifier and its S256 challenge, both base64url without padding. */
+private fun newPkce(): Pair<String, String> {
+    val bytes = ByteArray(48).also { SecureRandom().nextBytes(it) }
+    val flags = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+    val verifier = Base64.encodeToString(bytes, flags)
+    val challenge = Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)), flags)
+    return verifier to challenge
+}
+
 /** The shop's prices changed since the customer looked: [totalCents] is the new total to confirm. */
 internal class PriceChanged(message: String, val totalCents: Long) : ShopError(message, 409, "price_changed")
 
@@ -172,6 +186,8 @@ internal class ShopAccount(context: Context) {
     private val context: Context = context.applicationContext
     private val store = SessionStore(context)
     private val pkce = context.getSharedPreferences("shop_google", Context.MODE_PRIVATE)
+    /** The PKCE verifier for the latest sign-up confirmation email, kept apart from Google's so neither overwrites the other. */
+    private val emailPkce = context.getSharedPreferences("shop_email_link", Context.MODE_PRIVATE)
     private val lock = Mutex()
     @Volatile var session: Session? = store.load(); private set
 
@@ -216,8 +232,12 @@ internal class ShopAccount(context: Context) {
     /** Creates the account. Returns true when the email still needs confirming (the shop requires it). */
     suspend fun signUp(email: String, password: String): Boolean = withContext(Dispatchers.IO) {
         val redirect = enc(GOOGLE_RETURN)
+        val mail = email.trim().lowercase()
+        // PKCE: the confirmation link comes back with a one-time code that only this phone's verifier can exchange.
+        val (verifier, challenge) = newPkce()
         val reply = call("POST", "$AUTH_ORIGIN/auth/v1/signup?redirect_to=$redirect", authHeaders(),
-            JSONObject().put("email", email.trim().lowercase()).put("password", password).toString())
+            JSONObject().put("email", mail).put("password", password)
+                .put("code_challenge", challenge).put("code_challenge_method", "s256").toString())
         if (reply.status !in 200..299) throw ShopError(authMessage(reply, "Couldn’t create the account. Please try again."), reply.status,
             reply.json().optString("error_code"))
         val j = reply.json()
@@ -228,59 +248,103 @@ internal class ShopAccount(context: Context) {
         if (j.has("access_token")) {
             sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
             false
-        } else true
+        } else { rememberEmailLink(mail, verifier); true }
     }
 
     /** Starts Google sign-in (PKCE). Open the returned address in the browser; it comes back to [GOOGLE_RETURN]. */
     fun googleSignInUrl(): String {
-        val bytes = ByteArray(48).also { SecureRandom().nextBytes(it) }
-        val flags = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-        val verifier = Base64.encodeToString(bytes, flags)
-        val challenge = Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)), flags)
+        val (verifier, challenge) = newPkce()
         pkce.edit().putString("verifier", verifier).putLong("at", System.currentTimeMillis()).apply()
         return "$AUTH_ORIGIN/auth/v1/authorize?provider=${enc(GOOGLE_PROVIDER)}&redirect_to=${enc(GOOGLE_RETURN)}" +
             "&code_challenge=$challenge&code_challenge_method=s256&prompt=select_account"
     }
 
-    /** Finishes Google sign-in from the address the browser returned to the app. */
-    suspend fun finishGoogleSignIn(uri: Uri): Session = withContext(Dispatchers.IO) {
-        val verifier = pkce.getString("verifier", null)
-        val fresh = System.currentTimeMillis() - pkce.getLong("at", 0) < 15 * 60_000
-        pkce.edit().clear().apply()
-        if (uri.getQueryParameter("error") != null) throw ShopError("Google sign-in was cancelled.")
-        val code = uri.getQueryParameter("code")
-        if (code.isNullOrBlank() || verifier == null || !fresh) throw ShopError("Google sign-in expired. Please try again.")
-        val reply = call("POST", "$AUTH_ORIGIN/auth/v1/token?grant_type=pkce", authHeaders(),
-            JSONObject().put("auth_code", code).put("code_verifier", verifier).toString())
-        if (reply.status in 400..499) throw ShopError("Google sign-in expired. Please try again.", reply.status)
-        if (reply.status != 200) throw ShopError("Couldn’t finish Google sign-in. Please try again.", reply.status)
-        sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
+    /** Remembers the verifier for the confirmation email just sent to [email]. Only the latest email's link can sign in. */
+    private fun rememberEmailLink(email: String, verifier: String) {
+        emailPkce.edit().putString("verifier", verifier).putString("email", email).putLong("at", System.currentTimeMillis()).commit()
     }
 
-    /** True when the app was opened from a sign-up confirmation email (tokens in the link's fragment). */
-    fun isEmailLink(uri: Uri) = uri.encodedFragment?.let { "access_token=" in it || "error=" in it } == true
+    private fun exchangeCode(code: String, verifier: String) = call("POST", "$AUTH_ORIGIN/auth/v1/token?grant_type=pkce", authHeaders(),
+        JSONObject().put("auth_code", code).put("code_verifier", verifier).toString())
 
-    /** Signs in from the confirmation email link that reopened the app. */
-    suspend fun finishEmailLink(uri: Uri): Session = withContext(Dispatchers.IO) {
-        val params = Uri.parse("https://link.local/?" + uri.encodedFragment.orEmpty())
-        params.getQueryParameter("error_description")?.let { throw ShopError(
-            if (params.getQueryParameter("error_code") == "otp_expired") "That confirmation link has expired. Sign in to get a new one."
-            else "That confirmation link didn\u2019t work. Please sign in.") }
-        val access = params.getQueryParameter("access_token")
-        val refresh = params.getQueryParameter("refresh_token")
-        if (access.isNullOrBlank() || refresh.isNullOrBlank()) throw ShopError("That confirmation link didn\u2019t work. Please sign in.")
-        val user = call("GET", "$AUTH_ORIGIN/auth/v1/user", authHeaders() + ("Authorization" to "Bearer $access"))
-        if (user.status != 200) throw ShopError("That confirmation link has expired. Please sign in.", user.status)
-        val body = JSONObject().put("access_token", access).put("refresh_token", refresh)
-            .put("expires_in", params.getQueryParameter("expires_in")?.toLongOrNull() ?: 3600).put("user", user.json())
-        sessionFrom(Reply(200, body.toString())).also { lock.withLock { session = it; store.save(it) } }
+    /**
+     * Finishes sign-in from a link that opened [GOOGLE_RETURN]: the Google browser flow or a sign-up confirmation email.
+     * Only a PKCE `?code=` that matches a verifier this app saved can sign in. Session tokens inside a link are never
+     * accepted (any app or page can open this address), and a link that fails never signs anyone in or out.
+     * Throws [LinkProblem] for email links and [ShopError] for the Google flow.
+     */
+    suspend fun finishAuthLink(uri: Uri): Session = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val fragment = Uri.parse("https://link.local/?" + uri.encodedFragment.orEmpty())
+        fun param(name: String) = runCatching { uri.getQueryParameter(name) }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: fragment.getQueryParameter(name)?.takeIf { it.isNotBlank() }
+        val googleVerifier = pkce.getString("verifier", null)?.takeIf { now - pkce.getLong("at", 0) < 15 * 60_000 }
+        if (googleVerifier == null) pkce.edit().clear().apply()
+        val emailVerifier = emailPkce.getString("verifier", null)?.takeIf { now - emailPkce.getLong("at", 0) < 7 * 24 * 3_600_000L }
+        val pendingEmail = emailPkce.getString("email", null).orEmpty()
+
+        // Old-style (implicit) links, or a crafted one: never sign in with tokens handed over in a link.
+        if (listOf("access_token", "refresh_token", "provider_token").any { param(it) != null }) throw LinkProblem(LINK_EXPIRED, pendingEmail)
+
+        if (param("error") != null || param("error_code") != null || param("error_description") != null) {
+            if (param("error_code") == "otp_expired") throw LinkProblem(
+                "That confirmation link has expired. Sign in with your email and password, or ask for a new link.", pendingEmail)
+            if (googleVerifier != null) { pkce.edit().clear().apply(); throw ShopError("Google sign-in was cancelled.") }
+            throw LinkProblem("That confirmation link didn’t work. Sign in with your email and password, or ask for a new link.",
+                pendingEmail)
+        }
+
+        val code = runCatching { uri.getQueryParameter("code") }.getOrNull()
+        if (code.isNullOrBlank()) {
+            if (googleVerifier != null) { pkce.edit().clear().apply(); throw ShopError("Google sign-in expired. Please try again.") }
+            throw LinkProblem(LINK_EXPIRED, pendingEmail)
+        }
+
+        // Google first when the customer just started it here; a code that isn't Google's falls through to the email verifier.
+        if (googleVerifier != null) {
+            val reply = exchangeCode(code, googleVerifier)
+            if (reply.status == 200) {
+                pkce.edit().clear().apply()
+                return@withContext sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
+            }
+            if (reply.status !in 400..499 || emailVerifier == null) {
+                pkce.edit().clear().apply()
+                if (reply.status in 400..499) throw ShopError("Google sign-in expired. Please try again.", reply.status)
+                throw ShopError("Couldn’t finish Google sign-in. Please try again.", reply.status)
+            }
+        }
+
+        if (emailVerifier == null) throw LinkProblem(LINK_EXPIRED, pendingEmail)
+        val reply = try { exchangeCode(code, emailVerifier) } catch (e: ShopError) { throw LinkProblem(e.message.orEmpty(), pendingEmail) }
+        val errorCode = reply.json().let { j -> j.optString("error_code").ifBlank { j.opt("code") as? String ?: "" } }
+        when {
+            reply.status == 200 -> {
+                emailPkce.edit().clear().apply()
+                sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
+            }
+            // Opening the link already confirmed the email; only the app's sign-in step timed out.
+            errorCode == "flow_state_expired" -> {
+                emailPkce.edit().clear().apply()
+                throw LinkProblem("Your email is confirmed. Sign in with your email and password to continue.", pendingEmail)
+            }
+            // Already used: the code is spent, so the verifier is no use any more.
+            reply.status == 404 -> { emailPkce.edit().clear().apply(); throw LinkProblem(LINK_EXPIRED, pendingEmail) }
+            // Not our code (another sign-up, or someone else's link): keep the verifier for the real link.
+            reply.status in 400..499 -> throw LinkProblem(LINK_EXPIRED, pendingEmail)
+            else -> throw LinkProblem("Couldn’t finish signing in. Please sign in with your email and password.", pendingEmail)
+        }
     }
 
     /** Sends the sign-up confirmation email again (opens the app when tapped on the phone). */
     suspend fun resendConfirmation(email: String) = withContext(Dispatchers.IO) {
+        val mail = email.trim().lowercase()
+        val (verifier, challenge) = newPkce()
         val reply = call("POST", "$AUTH_ORIGIN/auth/v1/resend?redirect_to=${enc(GOOGLE_RETURN)}", authHeaders(),
-            JSONObject().put("type", "signup").put("email", email.trim().lowercase()).toString())
+            JSONObject().put("type", "signup").put("email", mail)
+                .put("code_challenge", challenge).put("code_challenge_method", "s256").toString())
         if (reply.status !in 200..299) throw ShopError(authMessage(reply, "Couldn’t send the email. Please try again."), reply.status)
+        // Supabase ties the account's links to its newest challenge, so earlier emails' links now need this verifier too.
+        rememberEmailLink(mail, verifier)
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {
