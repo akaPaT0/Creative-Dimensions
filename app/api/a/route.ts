@@ -95,7 +95,7 @@ function cleanEvent(raw: unknown, now: number) {
 
   const at = typeof row.at === "string" ? Date.parse(row.at) : NaN;
   // Client clocks drift; anything far off is stamped with the server time.
-  const time = Number.isFinite(at) && at > now - 86_400_000 && at < now + 60_000 ? Math.min(at, now) : now;
+  const time = Number.isFinite(at) && at > now - 7 * 86_400_000 && at < now + 60_000 ? Math.min(at, now) : now;
 
   return {
     type,
