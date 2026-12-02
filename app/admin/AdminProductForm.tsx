@@ -60,8 +60,8 @@ export default function AdminProductForm() {
   // product fields
   const [id, setId] = useState("");
   const [name, setName] = useState("");
-  const [slugOverride, setSlugOverride] = useState<string | null>(null);
-  const slug = slugOverride ?? slugify(name);
+  const [slug, setSlug] = useState("");
+  const [slugTouched, setSlugTouched] = useState(false);
 
   const [category, setCategory] = useState<string>("keychains");
   const [subCategory, setSubCategory] = useState<string>("cute");
@@ -91,6 +91,16 @@ export default function AdminProductForm() {
     const base = safePathSegment(slug || name || id);
     return `/models/${cat}/${sub}/${base}.glb`;
   }, [category, subCategory, slug, name, id]);
+
+  // Auto slug from name (unless user edited slug manually)
+  useEffect(() => {
+    if (slugTouched) return;
+    if (!name.trim()) {
+      setSlug("");
+      return;
+    }
+    setSlug(slugify(name));
+  }, [name, slugTouched]);
 
   // Clean up preview URLs
   useEffect(() => {
@@ -133,34 +143,29 @@ export default function AdminProductForm() {
     };
   }, []);
 
-  async function fetchNextId(cat: string, sub: string, signal?: AbortSignal) {
-    if (!cat || !sub) return null;
+  async function fetchNextId(cat: string, sub: string) {
+    if (!cat || !sub) return;
     try {
       const r = await fetch(
-        `/api/admin/next-id?category=${encodeURIComponent(cat)}&subCategory=${encodeURIComponent(sub)}`,
-        { signal }
+        `/api/admin/next-id?category=${encodeURIComponent(cat)}&subCategory=${encodeURIComponent(sub)}`
       );
-      if (!r.ok) return null;
+      if (!r.ok) return;
       const data = await readJsonSafe(r);
-      return typeof data?.id === "string" ? data.id : null;
+      if (data?.id) setId(data.id);
     } catch {
-      return null;
+      // ignore
     }
   }
 
   // Auto ID from category + subCategory
   useEffect(() => {
-    const controller = new AbortController();
-    void fetchNextId(category, subCategory, controller.signal).then((nextId) => {
-      if (!controller.signal.aborted && nextId) setId(nextId);
-    });
-    return () => controller.abort();
+    fetchNextId(category, subCategory);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category, subCategory]);
 
   async function regenerateId() {
     setMsg(null);
-    const nextId = await fetchNextId(category, subCategory);
-    if (nextId) setId(nextId);
+    await fetchNextId(category, subCategory);
   }
 
   function addCategory() {
@@ -275,7 +280,8 @@ export default function AdminProductForm() {
 
       // reset fields (keep category/subCategory)
       setName("");
-      setSlugOverride(null);
+      setSlug("");
+      setSlugTouched(false);
       setPriceUSD("2");
       setDescription("");
       setIsNew(true);
@@ -284,8 +290,8 @@ export default function AdminProductForm() {
       setModelFile(null);
 
       await regenerateId();
-    } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Error");
+    } catch (err: any) {
+      setMsg(err?.message || "Error");
     } finally {
       setBusy(false);
     }
@@ -310,18 +316,21 @@ export default function AdminProductForm() {
           </Field>
 
           <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
-            <Field label="Link (slug)" hint={slugOverride !== null ? "Edited by hand" : "Made from the name"}>
+            <Field label="Link (slug)" hint={slugTouched ? "Edited by hand" : "Made from the name"}>
               <div className="flex gap-2">
                 <input
                   className={ui.input}
                   value={slug}
-                  onChange={(e) => setSlugOverride(e.target.value)}
+                  onChange={(e) => {
+                    setSlugTouched(true);
+                    setSlug(e.target.value);
+                  }}
                   placeholder="cute-barbie-comb"
                 />
-                {slugOverride !== null && (
+                {slugTouched && (
                   <button
                     type="button"
-                    onClick={() => setSlugOverride(null)}
+                    onClick={() => setSlugTouched(false)}
                     className={`shrink-0 ${ui.btn}`}
                     title="Go back to the slug made from the name"
                   >

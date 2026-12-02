@@ -71,8 +71,7 @@ export default function AdminPromoCodes() {
   }
 
   useEffect(() => {
-    const timer = setTimeout(() => void load(), 0);
-    return () => clearTimeout(timer);
+    void load();
   }, []);
 
   function resetForm() {

@@ -61,7 +61,12 @@ export default function Reveal({ children, delayMs = 0, className = "" }: Props)
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || reduce) return;
+    if (!el) return;
+
+    if (reduce) {
+      setShown(true);
+      return;
+    }
 
     const observer = getIO();
 
@@ -88,16 +93,16 @@ export default function Reveal({ children, delayMs = 0, className = "" }: Props)
       ref={ref}
       style={
         {
-          "--reveal-delay": `${delayMs}ms`,
+          ["--reveal-delay" as any]: `${delayMs}ms`,
           // These can change AFTER hydration safely
-          "--reveal-dy": mobile ? "6px" : "12px",
-          "--reveal-dur": mobile ? "260ms" : "520ms",
+          ["--reveal-dy" as any]: mobile ? "6px" : "12px",
+          ["--reveal-dur" as any]: mobile ? "260ms" : "520ms",
         } as React.CSSProperties
       }
       className={[
         "transform-gpu will-change-transform will-change-opacity",
         "[contain:paint]",
-        reduce ? "" : shown ? "reveal-in" : "reveal-hidden",
+        shown ? "reveal-in" : "reveal-hidden",
         className,
       ].join(" ")}
     >

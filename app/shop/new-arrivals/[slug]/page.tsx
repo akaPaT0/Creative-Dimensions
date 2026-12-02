@@ -18,7 +18,7 @@ export default async function Page({
   const slug = slugify(rawSlug);
   const products = await getProducts();
 
-  const matches = products.filter(
+  const matches = (products as any[]).filter(
     (p) => p?.slug && slugify(String(p.slug)) === slug
   );
 
@@ -53,7 +53,7 @@ export default async function Page({
               </div>
 
               <div className="mt-4 grid gap-3">
-                {matches.map((p) => (
+                {matches.map((p: any) => (
                   <Link
                     key={`${p.category}-${p.slug}-${p.id ?? "x"}`}
                     href={getProductPath(p)}

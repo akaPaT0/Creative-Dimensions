@@ -62,8 +62,7 @@ export default function AdminInsights() {
   }
 
   useEffect(() => {
-    const timer = setTimeout(() => void load(), 0);
-    return () => clearTimeout(timer);
+    void load();
   }, []);
 
   const [q, setQ] = useState("");

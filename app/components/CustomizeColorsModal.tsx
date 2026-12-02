@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { Canvas } from "@react-three/fiber";
 import { Environment, OrbitControls, useGLTF } from "@react-three/drei";
 import type { Product } from "@/app/data/products";
-import { useHydrated } from "@/app/lib/use-hydrated";
 import type { Material, Mesh } from "three";
 import { Box3, Color, Object3D, Vector3 } from "three";
 
@@ -166,7 +165,7 @@ export default function CustomizeColorsModal(props: Props) {
     onAddToCart,
   } =
     props;
-  const mounted = useHydrated();
+  const [mounted, setMounted] = useState(false);
   const [slots, setSlots] = useState<SlotInfo[]>([]);
   const [modelReady, setModelReady] = useState(false);
   const [checkingModel, setCheckingModel] = useState(false);
@@ -177,9 +176,10 @@ export default function CustomizeColorsModal(props: Props) {
     return `${config.modelUrl}${sep}v=${modelVersion}`;
   }, [config.modelUrl, modelVersion]);
 
+  useEffect(() => setMounted(true), []);
+
   useEffect(() => {
     if (!open) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reopening starts a fresh model probe.
     setModelVersion(Date.now());
   }, [open]);
 
@@ -200,7 +200,6 @@ export default function CustomizeColorsModal(props: Props) {
   useEffect(() => {
     if (!open) return;
     let alive = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reflect the HEAD request while it is pending.
     setCheckingModel(true);
     setModelReady(false);
     fetch(modelUrlWithVersion, { method: "HEAD", cache: "no-store" })

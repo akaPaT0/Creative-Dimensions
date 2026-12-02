@@ -136,8 +136,7 @@ export default function AdminOrders() {
   }
 
   useEffect(() => {
-    const timer = setTimeout(() => void load(), 0);
-    return () => clearTimeout(timer);
+    void load();
   }, []);
 
   async function updateOrderStatus(orderId: string, userId: string, status: string) {

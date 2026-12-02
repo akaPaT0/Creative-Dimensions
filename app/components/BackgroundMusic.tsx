@@ -92,7 +92,6 @@ export default function BackgroundMusic() {
 
     const storedEnabled = window.localStorage.getItem(ENABLED_STORAGE_KEY);
     if (storedEnabled === "true") {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Restore the browser's persisted playback setting after hydration.
       setIsPlaying(true);
     }
 
@@ -106,7 +105,6 @@ export default function BackgroundMusic() {
     if ((!open && !isPlaying) || playlistsRequested) return;
 
     let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Mark the external playlist request as started.
     setPlaylistsRequested(true);
     setLoading(true);
     const cachedPlaylists = readCachedPlaylists();
@@ -165,6 +163,12 @@ export default function BackgroundMusic() {
   }, [selectedPlaylistName]);
 
   useEffect(() => {
+    if (!open) {
+      setPlaylistMenuOpen(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
     if (!playlistMenuOpen) return;
 
     function handlePointerDown(event: PointerEvent) {
@@ -199,7 +203,6 @@ export default function BackgroundMusic() {
           (playlist) =>
             playlist.name.trim().toLowerCase() === DEFAULT_PLAYLIST_NAME.toLowerCase()
         ) || playlists[0];
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Restore a valid selection after external playlists load.
       setSelectedPlaylistName(defaultPlaylist?.name || "");
     }
   }, [playlists, selectedPlaylistName]);
@@ -211,7 +214,6 @@ export default function BackgroundMusic() {
 
   useEffect(() => {
     if (!selectedPlaylist || selectedPlaylist.tracks.length === 0) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset playback state when the external playlist changes.
       setTrackOrder([]);
       setTrackPosition(0);
       return;
@@ -227,7 +229,6 @@ export default function BackgroundMusic() {
       return;
     }
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Rebuild the queue if the loaded track list changes.
     setTrackOrder(buildShuffledOrder(selectedPlaylist.tracks.length));
     setTrackPosition(0);
   }, [selectedPlaylist, trackOrder, trackPosition]);
@@ -390,7 +391,7 @@ export default function BackgroundMusic() {
 
       <button
         type="button"
-        onClick={() => { if (open) setPlaylistMenuOpen(false); setOpen(!open); }}
+        onClick={() => setOpen((value) => !value)}
         aria-label={open ? "Hide music menu" : "Show music menu"}
         aria-expanded={open}
         className="group relative z-10 inline-flex items-center gap-1 rounded-full border border-white/12 bg-[linear-gradient(180deg,rgba(18,18,18,0.92),rgba(7,7,7,0.92))] py-1 pl-1.5 pr-1.5 text-white shadow-[0_18px_45px_rgba(0,0,0,0.38)] backdrop-blur-2xl transition hover:border-white/20 hover:shadow-[0_22px_55px_rgba(0,0,0,0.48)]"

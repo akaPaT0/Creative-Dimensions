@@ -163,8 +163,8 @@ export default function AvatarCropper({ file, onCancel, onConfirm }: Props) {
         <p className="mt-1 text-xs text-white/45">Drag to position, zoom to fit.</p>
 
         <div
-          className="relative mx-auto mt-4 touch-none cursor-grab select-none overflow-hidden rounded-2xl bg-black active:cursor-grabbing"
-          style={{ width: view, height: view }}
+          className="relative mx-auto mt-4 touch-none select-none overflow-hidden rounded-2xl bg-black"
+          style={{ width: view, height: view, cursor: drag.current ? "grabbing" : "grab" }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
