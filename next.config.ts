@@ -81,10 +81,6 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
-  // The custom print estimate page was removed: old links and search results go to Contact.
-  async redirects() {
-    return [{ source: "/custom-quote", destination: "/contact", permanent: true }];
-  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
