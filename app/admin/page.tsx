@@ -9,7 +9,7 @@ import AdminOrders from "./AdminOrders";
 import AdminReviews from "./AdminReviews";
 import { getSupabaseUserFromCookies, isShopAdmin } from "@/app/lib/supabase/auth-server";
 
-type TabKey = Exclude<AdminSection, "filaments">;
+type TabKey = Exclude<AdminSection, "filaments" | "analytics">;
 
 function asTabKey(input: string | undefined): TabKey {
   if (

@@ -1,5 +1,9 @@
 # Project state
 
+## Admin analytics dashboard branch (2026-12-02)
+
+- `claude/analytics-dashboard` adds `/admin/analytics` (Admin nav: Analytics) with Overview, Sources, AI & bots, Shared links, Products and Journeys, a date range (today, 7/30/90 days, custom) and source/device/country/platform filters. Admin-only reads live under `/api/admin/analytics/{facets,overview,sources,bots,shares,products,journeys,journeys/[id]}` and use the `cd_analytics_*` tables from the shared analytics contract; the collection side and tables migration are on a separate branch. Until those tables exist the page shows "No analytics data yet". Optional, unapplied helper functions: `supabase-analytics-dashboard-helpers.sql`. Unreleased; not pushed or deployed.
+
 ## Content Security Policy branch (2026-12-01)
 
 - `claude/csp` adds a full CSP and HSTS in `next.config.ts` (see WORKLOG). Unreleased. Before release, check a Vercel preview: Google sign-in round trip, a signed-in account page, a real Turnstile challenge and the 3D previews. Vercel preview toolbar (vercel.live) is intentionally not allowed. Any new third-party script, API, image host or embed must be added to the policy.

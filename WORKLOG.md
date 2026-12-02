@@ -1,5 +1,10 @@
 # Worklog
 
+## 2026-12-02 · Admin analytics dashboard
+
+- Branch `claude/analytics-dashboard` from `origin/main`. Built `/admin/analytics` against the shared `cd_analytics_*` contract while the tracker and migration are built in parallel. Routes read date-bounded rows (paged 1000 at a time, capped at 5k-50k) with the service role and total them on the server; journeys are paginated 25 per page. Suspected-bot sessions are left out of visitor numbers. Charts are plain CSS bars (no new dependency, CSP unchanged). Missing tables return `ready: false` and an empty state instead of an error.
+- Typecheck, focused ESLint and `next build` (public Supabase vars, placeholder service key) passed. Unauthenticated API calls return 401 and the page redirects to sign-in. A temporary local page with mocked responses checked every section, the empty state, desktop and phone layouts; it was removed. Not yet checked against real tracked data.
+
 ## 2026-12-01 · Content Security Policy and HSTS
 
 - Branch `claude/csp` from `origin/main`. `next.config.ts` now sends a full CSP (default-src 'self'; scripts only from the site, inline Next.js bootstrap and Turnstile; data only to the site, Supabase https/wss and the drei 3D lighting files; images from the site, Supabase/Vercel Blob storage, Google avatars and /links favicons) plus `Strict-Transport-Security: max-age=63072000; includeSubDomains`. 'unsafe-eval' is added only for `next dev`.
