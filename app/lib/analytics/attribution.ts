@@ -47,7 +47,7 @@ export function detectInApp(ua: string): InApp | null {
 
 function aiFromText(value: string): AiSource | null {
   const v = value.toLowerCase();
-  if (/chatgpt|openai/.test(v)) return "chatgpt";
+  if (/chatgpt|openai|^gpt/.test(v)) return "chatgpt";
   if (/perplexity/.test(v)) return "perplexity";
   if (/claude|anthropic/.test(v)) return "claude";
   if (/gemini|bard/.test(v)) return "gemini";
@@ -111,7 +111,8 @@ function clean(value: string | null, max = 100) {
 export function attribute(input: { url: string; referrer: string; userAgent: string; ownHost: string }): Attribution {
   const url = new URL(input.url);
   const params = url.searchParams;
-  const utm_source = clean(params.get("utm_source"));
+  // Some links carry a plain ?source= or ?ref= instead of utm_source.
+  const utm_source = clean(params.get("utm_source") ?? params.get("source") ?? params.get("ref"));
   const utm_medium = clean(params.get("utm_medium"));
   const utm_campaign = clean(params.get("utm_campaign"));
   const shareParam = (params.get("s") ?? "").trim().toLowerCase();
