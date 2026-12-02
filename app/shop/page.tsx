@@ -72,11 +72,11 @@ export default async function Shop() {
         </div>
 
         {/* ── DYNAMIC CATEGORY SHOWCASE STAGE ───────────────────────── */}
-        <DynamicCategoryStage products={products as any[]} />
+        <DynamicCategoryStage products={products} />
 
         {/* All products (interactive catalog with search, filters & responsive grid) */}
         <div id="all" className="mt-14 sm:mt-18">
-          <ShopCatalogClient products={products as any[]} />
+          <ShopCatalogClient products={products} />
         </div>
 
         <div className="mt-10 text-center text-sm text-white/50">

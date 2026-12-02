@@ -19,6 +19,7 @@ export type EventType =
   | "checkout_start"
   | "share_created"
   | "share_open"
+  | "notification_open"
   | "contact_click"
   | "sign_up"
   | "sign_in"

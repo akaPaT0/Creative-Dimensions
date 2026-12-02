@@ -1,5 +1,8 @@
-import { NextResponse } from "next/server";
-import { getProductsFromDb, saveProducts, setProductFlags } from "@/app/lib/products-db";
+import { after, NextResponse } from "next/server";
+import { getProductsFromDb, saveProducts, setProductFlags, updateProduct } from "@/app/lib/products-db";
+import { notifyLikers } from "@/app/lib/notify";
+import { shortenNotificationText, type Notice } from "@/app/lib/notify/contract";
+import { getProductPath } from "@/app/lib/product-url";
 import type { Product } from "@/app/data/products";
 import { deletePublicAssetByUrl, getStorageObjectFromPublicUrl, uploadPublicAsset } from "@/app/lib/supabase/storage";
 import { requireSupabaseAdmin } from "@/app/lib/supabase/auth-server";
@@ -89,6 +92,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     const variantsRaw = form.get("variants");
     const personalizationRaw = form.get("personalization");
     const priceOptionsRaw = form.get("priceOptions");
+    const availability = form.get("available");
     const modelFile = model instanceof File && model.size > 0 ? model : null;
 
     if (!name || !categoryRaw || !subCategoryRaw || !priceUSDStr || !description) {
@@ -98,19 +102,23 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
 
     const priceUSD = Number(priceUSDStr);
     if (!Number.isFinite(priceUSD)) return json({ error: "priceUSD must be a number" }, 400);
+    if (availability !== null && availability !== "true" && availability !== "false") {
+      return json({ error: "available must be true or false" }, 400);
+    }
 
     const slug = normalizeSlug(slugRaw || name);
     const category = slugifyFolder(categoryRaw);
     const subCategory = slugifyFolder(subCategoryRaw);
     const modelBase = safeModelBaseName(slug, id);
 
-    const products = await getProductsFromDb(); // fresh read: saving deletes anything missing from this list
+    const products = await getProductsFromDb();
     const idx = products.findIndex((p) => p.id === id);
     if (idx === -1) return json({ error: `Product not found: ${id}` }, 404);
 
     const prev = products[idx];
     const prevImages = Array.isArray(prev.images) ? prev.images : [];
     const prevModelUrl = prev.customizeColors?.modelUrl || "";
+    const expiredAssets: string[] = [];
 
     let nextImages = prevImages;
     if (imageFiles.length > 0) {
@@ -130,7 +138,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
       // New photos often reuse the old file names; never delete a file we just uploaded.
       const uploadedPaths = new Set(uploaded.map((url) => getStorageObjectFromPublicUrl(url)?.path));
       for (const oldUrl of prevImages) {
-        if (!uploadedPaths.has(getStorageObjectFromPublicUrl(oldUrl)?.path)) await safeDelete(oldUrl);
+        if (!uploadedPaths.has(getStorageObjectFromPublicUrl(oldUrl)?.path)) expiredAssets.push(oldUrl);
       }
       nextImages = uploaded;
     } else if (imagesOrderRaw) {
@@ -141,7 +149,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
         if (!prevSet.has(url)) return json({ error: `imagesOrder contains unknown image: ${url}` }, 400);
       }
       const removed = prevImages.filter((x) => !ordered.includes(x));
-      for (const url of removed) await safeDelete(url);
+      expiredAssets.push(...removed);
       nextImages = ordered;
     }
 
@@ -153,7 +161,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
         file: modelFile,
         contentType: "model/gltf-binary",
       });
-      if (prevModelUrl && prevModelUrl !== uploaded) await safeDelete(prevModelUrl);
+      if (prevModelUrl && prevModelUrl !== uploaded) expiredAssets.push(prevModelUrl);
       nextCustomizeColors = {
         modelUrl: uploaded,
         defaultHexes:
@@ -204,15 +212,40 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
         ? Math.min(...nextPriceOptions.map((o) => o.priceUSD))
         : priceUSD,
       description,
+      // Preserve ordinary edits against databases where the migration is still pending.
+      available: availability === null || (availability === "true" && prev.available === undefined)
+        ? prev.available : availability === "true",
       isNew,
       featured,
       images: nextImages,
       ...(nextCustomizeColors ? { customizeColors: nextCustomizeColors } : {}),
     };
 
-    const next = [...products];
-    next[idx] = updated;
-    await saveProducts(next);
+    if (!await updateProduct(updated, prev)) {
+      return json({ error: "The product changed while you were editing it. Reopen it and try again." }, 409);
+    }
+    for (const url of expiredAssets) await safeDelete(url);
+    const notices: Notice[] = [];
+    const productDetails = {
+      url: getProductPath(updated), image_url: null, data: { product_id: id, slug: updated.slug },
+    };
+    if (prev.available === false && updated.available === true) {
+      notices.push({ ...productDetails, kind: "back_in_stock", title: "Back in stock",
+        body: shortenNotificationText(`${updated.name} is available again.`, 240) });
+    }
+    if (updated.priceUSD < prev.priceUSD) {
+      notices.push({ ...productDetails, kind: "price_drop", title: "Price drop",
+        body: shortenNotificationText(`${updated.name} now starts at $${updated.priceUSD.toFixed(2)}.`, 240) });
+    }
+    if (notices.length) after(async () => {
+      for (const notice of notices) {
+        try {
+          await notifyLikers(id, notice);
+        } catch {
+          console.error("Product notification failed", notice.kind);
+        }
+      }
+    });
 
     return json({ ok: true, product: updated });
   } catch (error) {

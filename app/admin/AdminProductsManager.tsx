@@ -15,6 +15,7 @@ type Product = {
   subCategory?: string;
   priceUSD: number;
   description: string;
+  available?: boolean;
   isNew?: boolean;
   featured?: boolean;
   image?: string;
@@ -64,15 +65,16 @@ export default function AdminProductsManager() {
       const data = await r.json();
       if (!r.ok) throw new Error(data?.error || "Failed to load");
       setProducts(data.products || []);
-    } catch (e: any) {
-      setMsg(e?.message || "Error");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Error");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    refresh();
+    const timer = setTimeout(() => void refresh(), 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const [savingFlag, setSavingFlag] = useState<Record<string, boolean>>({});
@@ -92,9 +94,9 @@ export default function AdminProductsManager() {
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data?.error || "Failed to save");
-    } catch (e: any) {
+    } catch (e) {
       setProducts((list) => list.map((x) => (x.id === p.id ? { ...x, [flag]: !value } : x)));
-      setMsg(`${p.name}: ${e?.message || "Could not update"}`);
+      setMsg(`${p.name}: ${e instanceof Error ? e.message : "Could not update"}`);
     } finally {
       setSavingFlag((s) => {
         const next = { ...s };
@@ -398,12 +400,13 @@ function EditModal({
   const [msg, setMsg] = useState<string | null>(null);
 
   const [name, setName] = useState(product.name);
-  const [slug, setSlug] = useState(product.slug);
-  const [slugTouched, setSlugTouched] = useState(false);
+  const [slugOverride, setSlugOverride] = useState<string | null>(null);
+  const slug = slugOverride ?? slugify(name);
 
   const [category, setCategory] = useState(product.category);
   const [subCategory, setSubCategory] = useState(product.subCategory || "");
   const [priceUSD, setPriceUSD] = useState(String(product.priceUSD));
+  const [available, setAvailable] = useState(product.available !== false);
   const [description, setDescription] = useState(product.description);
   const categoryListId = `category-options-${product.id}`;
   const subCategoryListId = `subcategory-options-${product.id}`;
@@ -469,11 +472,6 @@ function EditModal({
   }, [category, subCategory, slug, name, product.id]);
 
   useEffect(() => {
-    if (slugTouched) return;
-    setSlug(slugify(name));
-  }, [name, slugTouched]);
-
-  useEffect(() => {
     return () => {
       previews.forEach((u) => URL.revokeObjectURL(u));
     };
@@ -496,6 +494,7 @@ function EditModal({
       fd.set("category", category);
       fd.set("subCategory", subCategory);
       fd.set("priceUSD", priceUSD);
+      fd.set("available", String(available));
       fd.set("description", description);
       fd.set("isNew", String(isNew));
       fd.set("featured", String(featured));
@@ -567,8 +566,8 @@ function EditModal({
       if (!r.ok) throw new Error(data?.error || "Failed to save");
 
       await onSaved();
-    } catch (e: any) {
-      setMsg(e?.message || "Error");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Error");
     } finally {
       setBusy(false);
     }
@@ -608,15 +607,12 @@ function EditModal({
           <div className="mt-1.5 flex gap-2">
             <input
               value={slug}
-              onChange={(e) => {
-                setSlugTouched(true);
-                setSlug(e.target.value);
-              }}
+              onChange={(e) => setSlugOverride(e.target.value)}
               className={ui.input}
             />
             <button
               type="button"
-              onClick={() => setSlugTouched(false)}
+              onClick={() => setSlugOverride(null)}
               className={`shrink-0 ${ui.btn}`}
             >
               Auto
@@ -667,7 +663,8 @@ function EditModal({
             />
           </div>
 
-          <div className="flex items-end gap-5 pb-2.5">
+          <div className="flex flex-wrap items-end gap-5 pb-2.5">
+            <Switch checked={available} onChange={setAvailable} label="Available to order" />
             <Switch checked={isNew} onChange={setIsNew} label="New" />
             <Switch checked={featured} onChange={setFeatured} label="Featured" />
           </div>
@@ -892,8 +889,8 @@ function ConfirmDelete({
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data?.error || "Failed to delete");
       await onDeleted();
-    } catch (e: any) {
-      setMsg(e?.message || "Error");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Error");
     } finally {
       setBusy(false);
     }

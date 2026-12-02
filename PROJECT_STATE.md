@@ -1,5 +1,10 @@
 # Project state
 
+## Customer notifications (2026-12-02)
+
+- Local branch `claude/notifications` adds the website inbox, browser Web Push and Android inbox/device APIs and FCM delivery. Admin Notifications composes promo/event broadcasts, tests an admin’s devices and shows delivery counts. Order status changes, restored availability and lower listing prices enqueue notices after successful admin edits. Reviews currently support moderation only.
+- `supabase-notifications.sql` adds the three service-role tables and RPCs, a six-month inbox purge, and `products.available` with a default of true. It depends on the existing shop auth, orders and rate-limit schema. The migration is unapplied.
+- Web Push requires `WEB_PUSH_PUBLIC_KEY`, matching `NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY` and `WEB_PUSH_SUBJECT` (`mailto:support@creativedimensionslb.com`). Android requires `FIREBASE_SERVICE_ACCOUNT` (base64-encoded service-account JSON). Unconfigured providers skip push and inbox writes continue. Existing Supabase and admin authentication settings apply.
 
 ## First-party analytics, collection half (2026-12-02)
 

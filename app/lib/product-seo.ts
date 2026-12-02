@@ -115,7 +115,7 @@ export function buildProductJsonLd(p: Product, category: string) {
             priceCurrency: "USD",
             price: priceValue,
             priceValidUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-            availability: "https://schema.org/InStock",
+            availability: p.available === false ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
             itemCondition: "https://schema.org/NewCondition",
             seller: {
               "@type": "Organization",

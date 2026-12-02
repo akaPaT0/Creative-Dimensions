@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Instagram, MessageCircle, Phone } from "lucide-react";
+import NotificationSettings from "./NotificationSettings";
 
 export default function Footer() {
   return (
@@ -20,6 +21,7 @@ export default function Footer() {
           <Link href="/terms">Terms of Service</Link>
         </div>
 
+        <NotificationSettings placement="guest" />
         <div className="flex flex-col gap-6 items-center text-center sm:text-left sm:flex-row sm:items-center sm:justify-between">
           {/* Left */}
           <div>

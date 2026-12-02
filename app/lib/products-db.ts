@@ -108,6 +108,7 @@ function normalizeProduct(input: unknown): Product | null {
     priceOptions: priceOptions.length ? priceOptions : undefined,
     priceUSD,
     description,
+    available: typeof row.available === "boolean" ? row.available : undefined,
     isNew: asBool(row.isNew) || undefined,
     featured: asBool(row.featured) || undefined,
     image: image || undefined,
@@ -144,6 +145,7 @@ function toDbRow(product: Product) {
     isNew: product.isNew ?? false,
     featured: product.featured ?? false,
     images: JSON.stringify(product.images ?? []),
+    ...(product.available !== undefined ? { available: product.available } : {}),
     // Only write variants when set, so saves that don't know about them keep the stored value.
     ...(product.variants !== undefined
       ? { variants: product.variants.length ? product.variants : null }
@@ -213,7 +215,7 @@ export async function saveProducts(products: Product[]) {
     if (error) throw error;
   }
 
-  (revalidateTag as Function)("products");
+  revalidateTag("products", { expire: 0 });
 }
 
 export async function upsertProduct(product: Product) {
@@ -232,8 +234,20 @@ export async function upsertProduct(product: Product) {
     : await client.from(TABLE).insert(row);
   if (error) throw error;
 
-  (revalidateTag as Function)("products");
+  revalidateTag("products", { expire: 0 });
   return product;
+}
+
+/** Save a single edit against the price and availability the editor read. */
+export async function updateProduct(product: Product, previous: Product) {
+  const client = await writeClient();
+  let query = client.from(TABLE).update(toDbRow(product)).eq("SKU", product.id).eq("priceUSD", previous.priceUSD);
+  if (previous.available !== undefined) query = query.eq("available", previous.available);
+  const { data, error } = await query.select("SKU");
+  if (error) throw error;
+  if (!data.length) return false;
+  revalidateTag("products", { expire: 0 });
+  return true;
 }
 
 /** Update only the New / Featured flags of one product, leaving every other column alone. */
@@ -254,7 +268,7 @@ export async function setProductFlags(
   if (error) throw error;
   if (!data || data.length === 0) return null;
 
-  (revalidateTag as Function)("products");
+  revalidateTag("products", { expire: 0 });
   return { isNew: asBool(data[0].isNew), featured: asBool(data[0].featured) };
 }
 
@@ -267,6 +281,6 @@ export async function removeProduct(productId: string) {
   if (error) {
     throw error;
   }
-  (revalidateTag as Function)("products");
+  revalidateTag("products", { expire: 0 });
   return target;
 }

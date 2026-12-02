@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowUpRight, ChartColumn, Layers, MessageSquareQuote, Package, Plus, ShoppingBag, TicketPercent, Users } from "lucide-react";
+import { ArrowUpRight, Bell, ChartColumn, Layers, MessageSquareQuote, Package, Plus, ShoppingBag, TicketPercent, Users } from "lucide-react";
 
-export type AdminSection = "orders" | "catalog" | "create" | "insights" | "promocodes" | "reviews" | "filaments" | "analytics";
+export type AdminSection = "orders" | "catalog" | "create" | "insights" | "promocodes" | "reviews" | "filaments" | "analytics" | "notifications";
 
 const NAV: { key: AdminSection; label: string; href: string; icon: typeof Package }[] = [
   { key: "orders", label: "Orders", href: "/admin?tab=orders", icon: ShoppingBag },
@@ -11,6 +11,7 @@ const NAV: { key: AdminSection; label: string; href: string; icon: typeof Packag
   { key: "insights", label: "Customers", href: "/admin?tab=insights", icon: Users },
   { key: "analytics", label: "Analytics", href: "/admin/analytics", icon: ChartColumn },
   { key: "promocodes", label: "Promo codes", href: "/admin?tab=promocodes", icon: TicketPercent },
+  { key: "notifications", label: "Notifications", href: "/admin/notifications", icon: Bell },
   { key: "reviews", label: "Reviews", href: "/admin?tab=reviews", icon: MessageSquareQuote },
   { key: "filaments", label: "Filaments", href: "/admin/filaments", icon: Layers },
 ];
@@ -23,6 +24,7 @@ export const SECTION_TITLES: Record<AdminSection, { title: string; blurb: string
   promocodes: { title: "Promo codes", blurb: "Create, edit and switch off discount codes." },
   reviews: { title: "Reviews", blurb: "Send clients the review link, then approve what shows on the site." },
   analytics: { title: "Analytics", blurb: "Visitors, where they came from, bots and AI, shares, products and journeys." },
+  notifications: { title: "Notifications", blurb: "Send sales and event announcements to shop customers." },
   filaments: { title: "Filaments", blurb: "Materials and colours available for custom orders." },
 };
 

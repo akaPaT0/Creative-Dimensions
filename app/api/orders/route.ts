@@ -495,7 +495,7 @@ export async function POST(req: Request) {
   if (products.length === 0) {
     return NextResponse.json({ error: "Checkout is temporarily unavailable. Please try again." }, { status: 503 });
   }
-  const byId = new Map(products.map((p) => [String(p.id), p]));
+  const byId = new Map(products.filter((product) => product.available !== false).map((p) => [String(p.id), p]));
   if (items.some((item) => !byId.has(item.productId))) {
     return NextResponse.json(
       { error: "An item in your cart is no longer available. Please remove it and try again." },

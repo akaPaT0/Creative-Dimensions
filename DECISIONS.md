@@ -1,5 +1,10 @@
 # Decisions
 
+## 2026-12-02 · Customer inbox and device push
+
+- The shop service role owns inbox, broadcast and device access. An all-platform broadcast uses existing shop evidence such as profiles, orders, likes, wishlists, addresses and registered devices. Platform-specific inbox rows use device associations. Liked-product broadcasts use `user_likes`. The per-device promo preference controls promotional push delivery.
+- Existing made-to-order listings default to available. The product editor can mark a listing temporarily unavailable while the shop continues to show it and lets customers like it. Checkout checks availability on the server. Product alerts use separate transactional 24-hour limits for availability and price.
+- Website push starts after explicit interaction. Sign-out unsubscribes the browser’s account-linked endpoint. Notification clicks open same-origin paths and pass the notification ID to the existing analytics tracker.
 
 ## 2026-12-02 · First-party analytics in the shop's own database
 

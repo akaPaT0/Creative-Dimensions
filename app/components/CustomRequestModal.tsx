@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { FileBox, ImagePlus, MessageCircle, X } from "lucide-react";
 import Turnstile from "./Turnstile";
 import { track } from "@/app/lib/analytics/track";
+import { useHydrated } from "@/app/lib/use-hydrated";
 
 export const CUSTOM_REQUEST_OPEN_EVENT = "cd:open-custom-request";
 
@@ -83,10 +84,7 @@ export default function CustomRequestModal({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const filesRef = useRef<PickedFile[]>([]);
-  filesRef.current = files;
-
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useHydrated();
 
   const hasProductContext = !!ctxName && !GENERIC_CONTEXT_NAMES.has(ctxName);
 
@@ -127,11 +125,6 @@ export default function CustomRequestModal({
       window.removeEventListener("keydown", onKey);
     };
   }, [open]);
-
-  // Clear the validation message once the user adds something
-  useEffect(() => {
-    setErr(null);
-  }, [details, files.length]);
 
   // Revoke image previews on unmount
   useEffect(() => {
@@ -178,15 +171,17 @@ export default function CustomRequestModal({
   }
 
   function removeFileAt(i: number) {
-    setFiles((prev) => {
-      const target = prev[i];
-      if (target?.preview) URL.revokeObjectURL(target.preview);
-      return prev.filter((_, idx) => idx !== i);
-    });
+    const target = filesRef.current[i];
+    if (target?.preview) URL.revokeObjectURL(target.preview);
+    const next = filesRef.current.filter((_, index) => index !== i);
+    filesRef.current = next;
+    setFiles(next);
+    setErr(null);
   }
 
   function resetForm() {
-    files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview));
+    filesRef.current.forEach((f) => f.preview && URL.revokeObjectURL(f.preview));
+    filesRef.current = [];
     setProjectType(null);
     setDetails("");
     setSize("");
@@ -353,7 +348,7 @@ export default function CustomRequestModal({
                   <textarea
                     id={`${instanceId}-details`}
                     value={details}
-                    onChange={(e) => setDetails(e.target.value)}
+                    onChange={(e) => { setDetails(e.target.value); setErr(null); }}
                     rows={3}
                     className={`${inputClass} min-h-[84px] resize-none`}
                     placeholder="What is it, what's it for, colours, logo or text, material if you know it…"

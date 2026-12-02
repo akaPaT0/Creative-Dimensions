@@ -83,6 +83,7 @@ export default async function CategoryPage({
       hoverImage: Array.isArray(p.images) && p.images.length > 1 ? p.images[1] : undefined,
       isNew: labelByCategory ? false : p.isNew === true,
       hasVariants: !!p.variants?.length,
+      available: p.available,
       group,
       groupLabel: labelFor(group),
     };

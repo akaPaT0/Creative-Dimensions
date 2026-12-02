@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/app/lib/supabase/clients";
+import { disableWebPush, syncWebPushIdentity } from "@/app/lib/notify/browser";
 
 const TOKEN_COOKIE = "cd_supabase_token";
 
@@ -76,6 +77,12 @@ export function SupabaseAuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isLoaded) return;
+    const identity = session ? { id: session.user.id, accessToken: session.access_token } : null;
+    void syncWebPushIdentity(identity).catch(() => {});
+  }, [isLoaded, session]);
+
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     return error ? { error: error.message } : {};
@@ -94,6 +101,8 @@ export function SupabaseAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    // Start device cleanup before Supabase invalidates the browser session.
+    await disableWebPush(null, false).catch(() => {});
     await supabase.auth.signOut();
   }, []);
 

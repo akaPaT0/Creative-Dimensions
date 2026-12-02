@@ -23,6 +23,7 @@ export const ALL_CATEGORY_TABS = [
 ] as const;
 
 export type Product = {
+  available?: boolean;
   id?: string;
   name?: string;
   title?: string;
@@ -588,7 +589,7 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
               </label>
               <select
                 value={sort}
-                onChange={(e) => setSort(e.target.value as any)}
+                onChange={(e) => setSort(e.target.value as typeof sort)}
                 className="w-full rounded-xl border border-white/15 bg-[#1c1a18] px-3.5 py-2.5 text-sm text-white outline-none"
               >
                 <option value="default">Featured</option>
@@ -729,7 +730,7 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
           <div className="relative">
             <select
               value={sort}
-              onChange={(e) => setSort(e.target.value as any)}
+              onChange={(e) => setSort(e.target.value as typeof sort)}
               className="appearance-none rounded-xl border border-white/10 bg-[#141417]/80 pl-3.5 pr-8 py-2.5 text-base sm:text-sm text-white/80 font-medium outline-none focus:border-[#FF8B64]/60 transition cursor-pointer"
             >
               <option value="default" className="bg-[#141417] text-white">Sort: Featured</option>
@@ -793,11 +794,11 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
               {p.id && (
                 <>
                   <LikeIconButton productId={String(p.id)} positionClass="bottom-2 right-10" />
-                  <CartIconButton
+                  {p.available !== false && <CartIconButton
                     productId={String(p.id)}
                     productName={getTitle(p)}
                     needsChoice={!!(p as { variants?: unknown[] }).variants?.length}
-                  />
+                  />}
                 </>
               )}
             </div>

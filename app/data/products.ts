@@ -29,6 +29,7 @@ export type Product = {
   subCategory?: SubCategory;
   priceUSD: number;
   description: string;
+  available?: boolean;
   isNew?: boolean;
   featured?: boolean;
   image?: string;

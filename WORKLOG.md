@@ -1,5 +1,11 @@
 # Worklog
 
+## 2026-12-02 · Customer notifications
+
+- Requested the shared notifications contract for website customers and Android. Added `supabase-notifications.sql`, server delivery and validation in `app/lib/notify`, customer/admin API routes, and order and product triggers. The storefront now has a signed-in bell, checkout and account push controls, a dismissible guest sales opt-in, and a push worker. The admin composer adds tests, audience filters, live preview and history. Privacy and first-party analytics cover notification delivery and opens.
+- Web Push uses `WEB_PUSH_PUBLIC_KEY`, `NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY` and `WEB_PUSH_SUBJECT`. FCM uses server-only `FIREBASE_SERVICE_ACCOUNT` (base64 service-account JSON). Additional setup and audience choices are in PROJECT_STATE.md and DECISIONS.md.
+- Verified TypeScript, repository ESLint (15 existing warnings), all 26 Node tests, a clean production build, offline PostgreSQL syntax and local HTTP smoke tests with a mock Supabase service and push credentials absent. Cleaned pre-existing lint errors with type fixes, effect changes and scoped comments for legacy browser/3D effects.
+- Review replies have no existing data field or route. SQL remains unapplied. Live provider delivery and Android/iOS device behavior still need verification in an authorized environment.
 
 ## 2026-12-02 · First-party analytics collection
 

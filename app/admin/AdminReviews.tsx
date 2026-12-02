@@ -69,7 +69,8 @@ export default function AdminReviews() {
   }
 
   useEffect(() => {
-    void load();
+    const timer = setTimeout(() => void load(), 0);
+    return () => clearTimeout(timer);
   }, []);
 
   async function act(id: string, method: "PATCH" | "DELETE", status?: ReviewStatus) {

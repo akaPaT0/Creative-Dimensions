@@ -104,6 +104,7 @@ export default function DynamicCategoryStage({
               Array.isArray(p.images) && p.images.length > 1 ? p.images[1] : undefined,
             isNew: (p as { isNew?: boolean }).isNew === true,
             hasVariants: !!(p as { variants?: unknown[] }).variants?.length,
+            available: p.available,
           }))}
         />
       ) : (

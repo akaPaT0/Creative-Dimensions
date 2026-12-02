@@ -22,6 +22,7 @@ import CustomRequestModal, { openCustomRequest } from "./CustomRequestModal";
 import AdminShortcutFab from "./AdminShortcutFab";
 import AuthModal from "./AuthModal";
 import { useIsAdmin, useSupabaseAuth } from "@/app/lib/supabase/auth-client";
+import NotificationBell from "./NotificationBell";
 
 const CART_STORAGE_KEY = "cd_cart_v1";
 const CART_UPDATED_EVENT = "cd-cart-updated";
@@ -184,6 +185,7 @@ export default function Navbar() {
               Get a Quote
             </button>
 
+            <NotificationBell />
             <AuthButtons onSignIn={() => setAuthOpen(true)} />
           </div>
         </div>
@@ -208,6 +210,7 @@ export default function Navbar() {
           </Link>
 
           <div className="flex items-center gap-2 shrink-0">
+            <NotificationBell mobile />
             <Link
               href="/cart"
               aria-label="Open cart"

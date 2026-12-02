@@ -209,28 +209,20 @@ export default function CustomizeModelsPage() {
     [products]
   );
 
-  const [selectedProductId, setSelectedProductId] = useState(
-    productsWithModel[0]?.id || ""
-  );
-  useEffect(() => {
-    if (!productsWithModel.length) {
-      setSelectedProductId("");
-      return;
-    }
-    if (!productsWithModel.some((p) => p.id === selectedProductId)) {
-      setSelectedProductId(productsWithModel[0].id);
-    }
-  }, [productsWithModel, selectedProductId]);
+  const [selectedProductId, setSelectedProductId] = useState("");
 
   const selectedProduct =
     productsWithModel.find((p) => p.id === selectedProductId) || productsWithModel[0];
-  useEffect(() => {
+  function selectProduct(id: string) {
+    if (id === selectedProduct?.id) return;
+    setSelectedProductId(id);
     setSlots([]);
     setSelectedFilamentIds([]);
-  }, [selectedProductId]);
+  }
 
   useEffect(() => {
     if (!selectedProduct || !filamentOptions.length || !slots.length) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fill defaults from the loaded model's detected slots.
     setSelectedFilamentIds((prev) => {
       const fallbackId = filamentOptions[0]?.id || "";
       const next = slots.map((slot, index) => {
@@ -382,9 +374,7 @@ export default function CustomizeModelsPage() {
             <CustomizableProductGrid
               products={productsWithModel}
               selectedId={selectedProduct.id}
-              onSelect={(id) => {
-                setSelectedProductId(id);
-              }}
+              onSelect={selectProduct}
             />
           </div>
 
@@ -440,9 +430,7 @@ export default function CustomizeModelsPage() {
             <CustomizableProductGrid
               products={productsWithModel}
               selectedId={selectedProduct.id}
-              onSelect={(id) => {
-                setSelectedProductId(id);
-              }}
+              onSelect={selectProduct}
             />
           </aside>
 

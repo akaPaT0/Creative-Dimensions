@@ -18,6 +18,7 @@ const sections = [
   { id: "retention", title: "Retention and deletion" },
   { id: "shop-data", title: "Other shop information" },
   { id: "analytics", title: "Visit statistics" },
+  { id: "notifications", title: "Notifications" },
 ] as const;
 
 const googleData = [
@@ -91,6 +92,11 @@ export default function PrivacyPage() {
 
       <PolicySection section={sections[6]} index={6}>
         <p>To understand how people find and use the shop, our own website keeps simple visit statistics. It sets a cookie with a random visitor ID (no name or email) and records the pages and products you view, cart and checkout steps, orders you place, and where the visit came from, such as a search engine, social app, AI assistant or shared link. If you are signed in, these statistics are linked to your shop account. We keep them in our own database for up to 12 months. We do not sell them or share them with advertisers or other third parties.</p>
+      </PolicySection>
+
+      <PolicySection section={sections[7]} index={7}>
+        <p>When you enable push alerts, we store a device push token and, for browsers, the keys used to encrypt delivery. Your browser’s push service or Firebase Cloud Messaging delivers the alerts. Your signed-in inbox keeps notification history for six months, including which messages you’ve read.</p>
+        <p>Promotional push alerts are optional. You can turn them off under Promos &amp; sales in your notification settings. If you enabled sales alerts as a guest on the website, use the footer to turn them off.</p>
       </PolicySection>
 
       <div className="flex flex-col gap-4 rounded-2xl border border-[#49342e] bg-[#211918] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">

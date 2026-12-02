@@ -84,7 +84,8 @@ export default function FilamentsManager() {
   }
 
   useEffect(() => {
-    void load();
+    const timer = setTimeout(() => void load(), 0);
+    return () => clearTimeout(timer);
   }, []);
 
   function resetForm() {

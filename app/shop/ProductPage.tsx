@@ -152,7 +152,8 @@ export default async function ProductPage({
   const productUrl = `${SITE_URL}${getProductPath(p)}`;
   const { productSchema, breadcrumbSchema } = buildProductJsonLd(p, category);
   const similar = pickSimilar(products, p);
-  const canCustomizeColors = CUSTOMIZE_COLORS_ENABLED && !!p.customizeColors;
+  const available = p.available !== false;
+  const canCustomizeColors = available && CUSTOMIZE_COLORS_ENABLED && !!p.customizeColors;
   const categoryName = CATEGORY_NAMES[category] ?? category;
 
   return shell(
@@ -209,7 +210,7 @@ export default async function ProductPage({
               <span className="text-3xl font-bold text-[#FF8B64]">Ask for price</span>
             )}
             <div className="flex items-center gap-2">
-              <LikeCartRow productId={String(p.id)} />
+              <LikeCartRow productId={String(p.id)} available={available} />
               <ShareButton
                 url={productUrl}
                 title={p.name}
@@ -231,10 +232,12 @@ export default async function ProductPage({
           )}
 
           <div className="mt-7 grid gap-3">
-            <ProductAddToCart
+            {available ? <ProductAddToCart
               productId={String(p.id)}
               className="w-full rounded-2xl bg-[#FF8B64] px-6 py-3.5 text-center text-sm sm:text-base font-bold text-[#0D0D0D] hover:bg-[#ffa282] transition shadow-lg active:scale-[0.99]"
-            />
+            /> : <p className="rounded-2xl border border-white/15 bg-white/[0.04] px-6 py-3.5 text-sm text-white/75">
+              Currently unavailable. Like this product to get a notification when it’s back.
+            </p>}
             {canCustomizeColors && (
               <ProductCustomizeColorsAction
                 product={p}
@@ -284,6 +287,7 @@ export default async function ProductPage({
                 hoverImage: imgs[1],
                 isNew: x.isNew === true,
                 hasVariants: !!x.variants?.length,
+                available: x.available,
               };
             })}
           />

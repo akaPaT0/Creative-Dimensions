@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { SHARE_CODE } from "@/app/lib/analytics/attribution";
 import { isUntrackedPath, track } from "@/app/lib/analytics/track";
+import { UUID } from "@/app/lib/notify/contract";
 
 function contactChannel(url: URL) {
   if (url.protocol === "tel:") return "phone";
@@ -27,7 +28,8 @@ function PageViews() {
     // Give the App Router a moment to update the document title.
     const timer = window.setTimeout(() => {
       track("page_view", { title: document.title, ms_on_previous: msOnPrevious });
-      const code = new URLSearchParams(search).get("s")?.trim().toLowerCase() ?? "";
+      const params = new URLSearchParams(search);
+      const code = params.get("s")?.trim().toLowerCase() ?? "";
       if (SHARE_CODE.test(code)) {
         const key = `cd_share_opened:${code}`;
         let seen = false;
@@ -38,6 +40,18 @@ function PageViews() {
           // Count it.
         }
         if (!seen) track("share_open", { code }, { now: true });
+      }
+      const id = params.get("n")?.toLowerCase() ?? "";
+      if (UUID.test(id)) {
+        const key = `cd_notification_opened:${id}`;
+        let seen = false;
+        try {
+          seen = sessionStorage.getItem(key) === "1";
+          sessionStorage.setItem(key, "1");
+        } catch {
+          // Count it when session storage is unavailable.
+        }
+        if (!seen) track("notification_open", { notification_id: id }, { now: true });
       }
     }, 150);
     return () => window.clearTimeout(timer);

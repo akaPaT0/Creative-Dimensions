@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { Check, CheckCircle2, Loader2, Lock, MapPin, Printer } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import NotificationSettings from "../components/NotificationSettings";
 import Background from "../components/Background";
 import type { Product } from "../data/products";
 import { openInvoiceWindow } from "@/app/lib/invoiceWindow";
@@ -601,6 +602,7 @@ export default function CheckoutPage() {
                 </button>
               )}
             </div>
+            <NotificationSettings placement="order" />
             <Link href="/shop" className="mt-4 inline-block text-sm text-white/55 hover:text-white transition">
               Continue shopping
             </Link>

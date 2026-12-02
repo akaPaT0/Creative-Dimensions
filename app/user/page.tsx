@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import NotificationSettings from "../components/NotificationSettings";
 import Background from "../components/Background";
 import AuthModal from "../components/AuthModal";
 import ProductCard from "../components/ProductCard";
@@ -1005,6 +1006,7 @@ function AccountPanel() {
             )}
           </form>
         )}
+        {tab === "profile" && <NotificationSettings placement="account" />}
         {tab === "profile" && (
           <p className="mt-4 text-sm text-white/45">
             Want to leave?{" "}

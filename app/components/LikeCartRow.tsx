@@ -8,7 +8,9 @@ import { useVariantCartOptions } from "./ProductSelection";
 import { authFetch, useSupabaseAuth } from "@/app/lib/supabase/auth-client";
 
 /** Like and quick add-to-cart buttons for the product page header. */
-export default function LikeCartRow({ productId, className = "" }: { productId: string; className?: string }) {
+export default function LikeCartRow({ productId, className = "", available = true }: {
+  productId: string; className?: string; available?: boolean;
+}) {
   const { isLoaded, isSignedIn } = useSupabaseAuth();
   const id = useMemo(() => String(productId), [productId]);
   const [liked, setLiked] = useState(false);
@@ -88,7 +90,7 @@ export default function LikeCartRow({ productId, className = "" }: { productId: 
       >
         <Heart size={18} fill={liked ? "currentColor" : "none"} strokeWidth={liked ? 2.2 : 2} />
       </button>
-      <button
+      {available && <button
         type="button"
         onClick={add}
         aria-label={added ? "Added to cart" : "Add to cart"}
@@ -99,7 +101,7 @@ export default function LikeCartRow({ productId, className = "" }: { productId: 
         }`}
       >
         {added ? <Check size={18} strokeWidth={2.6} /> : <ShoppingCart size={18} />}
-      </button>
+      </button>}
     </div>
   );
 }

@@ -16,6 +16,7 @@ export type FeaturedItem = {
   hoverImage?: string;
   isNew?: boolean;
   hasVariants?: boolean;
+  available?: boolean;
 };
 
 export default function FeaturedCarousel({

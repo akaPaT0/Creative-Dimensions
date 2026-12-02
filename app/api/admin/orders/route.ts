@@ -1,4 +1,6 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { notifyUser } from "@/app/lib/notify";
+import { shortenNotificationText } from "@/app/lib/notify/contract";
 import { requireSupabaseAdmin } from "@/app/lib/supabase/auth-server";
 import { supabaseAdmin } from "@/app/lib/supabase/admin";
 
@@ -179,45 +181,47 @@ export async function PATCH(req: Request) {
       return json({ error: "orderId and valid status are required" }, 400);
     }
 
-    // Fetch current order to get tracking history
-    const { data: existing, error: fetchError } = await supabaseAdmin
-      .from("orders")
-      .select("status, tracking_history")
-      .eq("id", orderId)
-      .single();
+    // Match the previous status on write so concurrent requests cannot both
+    // report the same transition from a stale read.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data: existing, error: fetchError } = await supabaseAdmin
+        .from("orders").select("status, tracking_history").eq("id", orderId).single();
+      if (fetchError || !existing) return json({ error: "Order not found" }, 404);
 
-    if (fetchError || !existing) {
-      return json({ error: "Order not found" }, 404);
+      const history: Array<{ status?: string }> = Array.isArray(existing.tracking_history) ? existing.tracking_history : [];
+      const changed = normalizeStatus(existing.status) !== status;
+      const trackingHistory = changed || history.at(-1)?.status !== status
+        ? [...history, { status, at: new Date().toISOString(), note: "Updated by admin" }]
+        : history;
+      const patch = supabaseAdmin.from("orders")
+        .update({ status, tracking_history: trackingHistory }).eq("id", orderId);
+      const { data: updated, error: updateError } = await (existing.status === null
+        ? patch.is("status", null)
+        : patch.eq("status", existing.status)).select("*").maybeSingle();
+      if (updateError) throw updateError;
+      if (!updated) continue;
+
+      if (changed && updated.user_id) {
+        after(async () => {
+          try {
+            const orderNumber = asText(updated.order_number) || orderId;
+            const statusLabel = status === "processing" ? "being processed" : status;
+            await notifyUser(updated.user_id, {
+              kind: "order",
+              title: "Your order status changed",
+              body: shortenNotificationText(`Order ${orderNumber} is ${statusLabel}.`, 240),
+              url: `/orders/${encodeURIComponent(orderId)}`,
+              image_url: null,
+              data: { order_id: orderId, order_number: orderNumber, status },
+            });
+          } catch {
+            console.error("Order notification failed");
+          }
+        });
+      }
+      return json({ ok: true, order: updated });
     }
-
-    const existingHistory = Array.isArray(existing.tracking_history)
-      ? existing.tracking_history
-      : [];
-    const lastStatus = asText(
-      (existingHistory[existingHistory.length - 1] as Record<string, unknown>)?.status
-    );
-    const trackingHistory =
-      lastStatus === status
-        ? existingHistory
-        : [
-            ...existingHistory,
-            {
-              status,
-              at: new Date().toISOString(),
-              note: "Updated by admin",
-            },
-          ];
-
-    const { data: updated, error: updateError } = await supabaseAdmin
-      .from("orders")
-      .update({ status, tracking_history: trackingHistory })
-      .eq("id", orderId)
-      .select("*")
-      .single();
-
-    if (updateError) throw updateError;
-
-    return json({ ok: true, order: updated });
+    return json({ error: "The order changed while you were editing it. Try again." }, 409);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to update order status";
     return json({ error: message }, 500);

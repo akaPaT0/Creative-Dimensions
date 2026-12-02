@@ -19,7 +19,7 @@ const MAX_BYTES = 48 * 1024;
 const MAX_EVENTS = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type Field = "str" | "short" | "num" | "int" | "code" | "slug" | "items";
+type Field = "str" | "short" | "num" | "int" | "code" | "slug" | "items" | "uuid";
 const EVENT_PROPS: Record<string, Record<string, Field>> = {
   page_view: { title: "str", ms_on_previous: "int" },
   product_view: { slug: "slug", name: "str", price_usd: "num", product_id: "short" },
@@ -32,6 +32,7 @@ const EVENT_PROPS: Record<string, Record<string, Field>> = {
   checkout_start: { items: "int", total_usd: "num" },
   share_created: { code: "code", path: "str", channel: "short" },
   share_open: { code: "code" },
+  notification_open: { notification_id: "uuid" },
   contact_click: { channel: "short", context: "short" },
   sign_up: { method: "short" },
   sign_in: { method: "short" },
@@ -71,6 +72,7 @@ function field(kind: Field, value: unknown) {
     case "num": return num(value, 0, 1_000_000);
     case "int": { const n = num(value, 0, 864_000_000); return n === null ? null : Math.round(n); }
     case "code": { const v = text(value, 8)?.toLowerCase() ?? ""; return SHARE_CODE.test(v) ? v : null; }
+    case "uuid": return typeof value === "string" && UUID.test(value) ? value.toLowerCase() : null;
     case "slug": return slug(value);
     default: return null;
   }
@@ -91,6 +93,7 @@ function cleanEvent(raw: unknown, now: number) {
   }
   if (type === "contact_click" && !CONTACT_CHANNELS.has(String(props.channel))) return null;
   if ((type === "share_created" || type === "share_open") && !props.code) return null;
+  if (type === "notification_open" && !props.notification_id) return null;
   if (type === "share_created" && typeof props.path === "string") props.path = path(props.path) ?? "/";
 
   const at = typeof row.at === "string" ? Date.parse(row.at) : NaN;
