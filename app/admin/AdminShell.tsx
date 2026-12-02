@@ -1,14 +1,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowUpRight, Layers, MessageSquareQuote, Package, Plus, ShoppingBag, TicketPercent, Users } from "lucide-react";
+import { ArrowUpRight, ChartColumn, Layers, MessageSquareQuote, Package, Plus, ShoppingBag, TicketPercent, Users } from "lucide-react";
 
-export type AdminSection = "orders" | "catalog" | "create" | "insights" | "promocodes" | "reviews" | "filaments";
+export type AdminSection = "orders" | "catalog" | "create" | "insights" | "promocodes" | "reviews" | "filaments" | "analytics";
 
 const NAV: { key: AdminSection; label: string; href: string; icon: typeof Package }[] = [
   { key: "orders", label: "Orders", href: "/admin?tab=orders", icon: ShoppingBag },
   { key: "catalog", label: "Products", href: "/admin?tab=catalog", icon: Package },
   { key: "create", label: "Add product", href: "/admin?tab=create", icon: Plus },
   { key: "insights", label: "Customers", href: "/admin?tab=insights", icon: Users },
+  { key: "analytics", label: "Analytics", href: "/admin/analytics", icon: ChartColumn },
   { key: "promocodes", label: "Promo codes", href: "/admin?tab=promocodes", icon: TicketPercent },
   { key: "reviews", label: "Reviews", href: "/admin?tab=reviews", icon: MessageSquareQuote },
   { key: "filaments", label: "Filaments", href: "/admin/filaments", icon: Layers },
@@ -21,6 +22,7 @@ export const SECTION_TITLES: Record<AdminSection, { title: string; blurb: string
   insights: { title: "Customers", blurb: "Accounts, sign-ins and activity." },
   promocodes: { title: "Promo codes", blurb: "Create, edit and switch off discount codes." },
   reviews: { title: "Reviews", blurb: "Send clients the review link, then approve what shows on the site." },
+  analytics: { title: "Analytics", blurb: "Visitors, where they came from, bots and AI, shares, products and journeys." },
   filaments: { title: "Filaments", blurb: "Materials and colours available for custom orders." },
 };
 

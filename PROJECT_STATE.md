@@ -5,6 +5,9 @@
 
 - Branch `claude/analytics-collect` from `origin/main`. Unreleased; `supabase-analytics.sql` is not applied. Collection writes only when `VERCEL_ENV=production` unless `CD_ANALYTICS=on|off` overrides it, so local and preview runs never write by default.
 - `proxy.ts` logs known bots (list in `app/lib/analytics/bots.ts`) to `cd_analytics_bot_hits` after the response. `app/components/AnalyticsTracker.tsx` (root layout) and `app/lib/analytics/track.ts` record human visits and shop events to `POST /api/a`; `/api/orders` writes `order_placed` server-side. Share buttons add `?s=<code>`. Privacy policy has a "Visit statistics" section. The admin dashboard is built separately against the same contract.
+## Admin analytics dashboard branch (2026-12-02)
+
+- `claude/analytics-dashboard` adds `/admin/analytics` (Admin nav: Analytics) with Overview, Sources, AI & bots, Shared links, Products and Journeys, a date range (today, 7/30/90 days, custom) and source/device/country/platform filters. Admin-only reads live under `/api/admin/analytics/{facets,overview,sources,bots,shares,products,journeys,journeys/[id]}` and use the `cd_analytics_*` tables from the shared analytics contract; the collection side and tables migration are on a separate branch. Until those tables exist the page shows "No analytics data yet". Optional, unapplied helper functions: `supabase-analytics-dashboard-helpers.sql`. Unreleased; not pushed or deployed.
 
 ## Content Security Policy branch (2026-12-01)
 
