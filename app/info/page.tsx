@@ -8,7 +8,6 @@ import {
   Mail,
   MessageCircle,
   ShoppingBag,
-  Sparkles,
   UserPlus,
 } from "lucide-react";
 import Background from "../components/Background";
@@ -75,14 +74,6 @@ const shop: Item[] = [
     label: "Christmas collection",
     detail: "Ornaments, gnomes, reindeer and more",
     icon: Gift,
-    iconClass: "bg-[#FF8B64]/15 text-[#FF8B64]",
-    internal: true,
-  },
-  {
-    href: "/custom-quote",
-    label: "Custom 3D print",
-    detail: "Send an idea, photo or file for a quote",
-    icon: Sparkles,
     iconClass: "bg-[#FF8B64]/15 text-[#FF8B64]",
     internal: true,
   },
