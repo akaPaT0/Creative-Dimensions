@@ -376,4 +376,16 @@ internal fun BackToTop(visible: Boolean, modifier: Modifier, onClick: () -> Unit
 
 internal const val WHATSAPP = "https://wa.me/96170304007"
 internal const val INSTAGRAM = "https://instagram.com/creativedimensions.lb"
+
+internal fun openContactLink(context: android.content.Context, uri: android.net.Uri): Boolean {
+    val channel = when {
+        uri.scheme == "tel" -> "phone"
+        uri.scheme == "mailto" -> "email"
+        uri.host == "wa.me" -> "whatsapp"
+        uri.host == "instagram.com" -> "instagram"
+        else -> null
+    }
+    if (channel != null) Analytics.event("contact_click", "channel" to channel)
+    return openLink(context, uri)
+}
 internal const val SUPPORT_EMAIL = "support@creativedimensionslb.com"

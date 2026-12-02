@@ -226,7 +226,10 @@ internal class ShopAccount(context: Context) {
             JSONObject().put("email", email.trim().lowercase()).put("password", password).toString())
         if (reply.status != 200) throw ShopError(authMessage(reply, "Couldn’t sign in. Please try again."), reply.status,
             reply.json().optString("error_code"))
-        sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
+        sessionFrom(reply).also {
+            lock.withLock { session = it; store.save(it) }
+            trackSignIn("email")
+        }
     }
 
     /** Creates the account. Returns true when the email still needs confirming (the shop requires it). */
@@ -245,11 +248,15 @@ internal class ShopAccount(context: Context) {
         val identities = (j.optJSONObject("user") ?: j).optJSONArray("identities")
         if (identities != null && identities.length() == 0)
             throw ShopError("You already have an account with this email.", 400, "user_already_exists")
-        if (j.has("access_token")) {
+        val needsConfirmation = if (j.has("access_token")) {
             sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
             false
         } else { rememberEmailLink(mail, verifier); true }
+        Analytics.event("sign_up", "method" to "email", path = "/app/sign-in")
+        needsConfirmation
     }
+
+    private fun trackSignIn(method: String) = Analytics.event("sign_in", "method" to method, path = "/app/sign-in")
 
     /** Starts Google sign-in (PKCE). Open the returned address in the browser; it comes back to [GOOGLE_RETURN]. */
     fun googleSignInUrl(): String {
@@ -305,7 +312,10 @@ internal class ShopAccount(context: Context) {
             val reply = exchangeCode(code, googleVerifier)
             if (reply.status == 200) {
                 pkce.edit().clear().apply()
-                return@withContext sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
+                return@withContext sessionFrom(reply).also {
+                    lock.withLock { session = it; store.save(it) }
+                    trackSignIn("google")
+                }
             }
             if (reply.status !in 400..499 || emailVerifier == null) {
                 pkce.edit().clear().apply()
@@ -320,7 +330,10 @@ internal class ShopAccount(context: Context) {
         when {
             reply.status == 200 -> {
                 emailPkce.edit().clear().apply()
-                sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
+                sessionFrom(reply).also {
+                    lock.withLock { session = it; store.save(it) }
+                    trackSignIn("email")
+                }
             }
             // Opening the link already confirmed the email; only the app's sign-in step timed out.
             errorCode == "flow_state_expired" -> {
@@ -410,7 +423,10 @@ internal class ShopAccount(context: Context) {
         val reply = call("POST", "$AUTH_ORIGIN/auth/v1/token?grant_type=id_token", authHeaders(),
             JSONObject().put("provider", GOOGLE_PROVIDER).put("id_token", idToken).put("nonce", rawNonce).toString())
         if (reply.status != 200) throw ShopError("Couldn’t sign in with Google. Please try again.", reply.status)
-        sessionFrom(reply).also { lock.withLock { session = it; store.save(it) } }
+        sessionFrom(reply).also {
+            lock.withLock { session = it; store.save(it) }
+            trackSignIn("google")
+        }
     }
 
     /** Picks up the name and photo from the website profile (a photo uploaded there wins over Google's). */
@@ -526,7 +542,8 @@ internal class ShopAccount(context: Context) {
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
         val key = pending.getString("key", null)?.takeIf { pending.getString("digest", null) == digest }
             ?: UUID.randomUUID().toString().also { pending.edit().putString("key", it).putString("digest", digest).apply() }
-        val reply = try { api("POST", "/api/orders", text, mapOf("Idempotency-Key" to key)) } catch (e: ShopError) {
+        val headers = mapOf("Idempotency-Key" to key) + Analytics.orderHeaders()
+        val reply = try { api("POST", "/api/orders", text, headers) } catch (e: ShopError) {
             if (e.status == 401) pending.edit().clear().apply()
             throw e
         }

@@ -45,8 +45,9 @@ import java.util.Locale
 
 private fun parseHex(hex: String): Color? = runCatching { Color(android.graphics.Color.parseColor(hex.trim())) }.getOrNull()
 
-internal fun productUrl(p: Product) =
-    "$SHOP_ORIGIN/shop/${p.category}/${p.slug.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')}"
+internal fun productPathSlug(slug: String) = slug.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
+
+internal fun productUrl(p: Product) = "$SHOP_ORIGIN/shop/${p.category}/${productPathSlug(p.slug)}"
 
 @Composable
 internal fun ProductScreen(
@@ -126,8 +127,12 @@ internal fun ProductScreen(
                     SquareIconButton(Lucide.Heart, if (liked) "Unlike" else "Like", active = liked, onClick = onLike)
                     Spacer(Modifier.width(8.dp))
                     SquareIconButton(Lucide.Share, "Share") {
+                        val code = Analytics.shareCode()
+                        val url = productUrl(product)
                         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                            .putExtra(Intent.EXTRA_SUBJECT, product.name).putExtra(Intent.EXTRA_TEXT, productUrl(product)), null))
+                            .putExtra(Intent.EXTRA_SUBJECT, product.name).putExtra(Intent.EXTRA_TEXT, "$url?s=$code"), null))
+                        Analytics.event("share_created", "code" to code, "path" to url.removePrefix(SHOP_ORIGIN), "channel" to "native",
+                            productSlug = product.slug, category = product.category)
                     }
                 }
                 if (product.options.isNotEmpty()) {
@@ -135,7 +140,11 @@ internal fun ProductScreen(
                     FlowRowCompat {
                         product.options.forEach { o ->
                             val on = o.label == option
-                            Row(Modifier.press({ option = o.label }).clip(RoundedCornerShape(12.dp))
+                            Row(Modifier.press({
+                                if (option != o.label) Analytics.event("option_select", "slug" to product.slug, "option" to "option",
+                                    "value" to o.label, productSlug = product.slug, category = product.category)
+                                option = o.label
+                            }).clip(RoundedCornerShape(12.dp))
                                 .background(if (on) CD.Clay.copy(alpha = .1f) else CD.w(.04f))
                                 .border(1.dp, if (on) CD.Clay else CD.w(.15f), RoundedCornerShape(12.dp))
                                 .padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -149,6 +158,8 @@ internal fun ProductScreen(
                     ChoiceLabel("Colour", selColour?.label, "Choose a colour", tried && missingColour)
                     FlowRowCompat(spacing = 10) {
                         product.colours.forEach { c -> Swatch(c, c.label == colour) {
+                            if (colour != c.label) Analytics.event("option_select", "slug" to product.slug, "option" to "colour",
+                                "value" to c.label, productSlug = product.slug, category = product.category)
                             colour = c.label
                             val index = c.photos.firstOrNull()?.let(photos::indexOf) ?: -1
                             if (index >= 0) scope.launch { pager.animateScrollToPage(index) }

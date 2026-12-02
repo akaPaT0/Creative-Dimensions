@@ -52,6 +52,7 @@ internal data class CartLine(
     val personalization: String,
     val cents: Long,
     val quantity: Int,
+    val slug: String? = null,
 ) {
     fun sameSelection(other: CartLine) =
         productId == other.productId && colour == other.colour &&
@@ -98,6 +99,7 @@ internal class ShopData(context: Context) {
                 personalization = row.optString("personalization"),
                 cents = cents,
                 quantity = quantity,
+                slug = row.optString("slug").takeIf { it.isNotBlank() && it != "null" },
             )
         }.take(MAX_CART_LINES)
     }.getOrDefault(emptyList())
@@ -114,7 +116,7 @@ internal class ShopData(context: Context) {
             json.put(JSONObject().put("product", line.productId).put("name", line.name)
                 .put("photo", line.photo).put("colour", line.colour).put("option", line.option)
                 .put("personalization", line.personalization).put("cents", line.cents)
-                .put("quantity", line.quantity))
+                .put("quantity", line.quantity).put("slug", line.slug))
         }
         cart.edit().putString("lines", json.toString()).apply()
     }

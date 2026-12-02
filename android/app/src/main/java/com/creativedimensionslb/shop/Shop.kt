@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 internal val ShopTabs = listOf("all" to "All Prints", "christmas" to "Christmas", "halloween" to "Halloween",
     "keychains" to "Keychains", "desk-add-ons" to "Desk Add-Ons", "accessories" to "Accessories",
@@ -73,13 +74,14 @@ internal fun matches(p: Product, category: String) =
 
 @Composable
 internal fun ShopScreen(
-    products: List<Product>?, offline: Boolean, state: LazyGridState, initialQuery: String,
+    products: List<Product>?, offline: Boolean, state: LazyGridState, initialQuery: String, trackSearch: Boolean,
     onQuote: () -> Unit, onTarget: (String) -> Unit, onRetry: () -> Unit,
 ) {
     var category by rememberSaveable { mutableStateOf("all") }
     var sub by rememberSaveable { mutableStateOf("all") }
     var sort by rememberSaveable { mutableStateOf("default") }
     var search by rememberSaveable { mutableStateOf(initialQuery) }
+    var lastTrackedQuery by rememberSaveable { mutableStateOf("") }
     var filters by remember { mutableStateOf(false) }
     val subs = remember(products, category) {
         if (category == "all") emptyList() else products.orEmpty().filter { matches(it, category) }
@@ -100,6 +102,15 @@ internal fun ShopScreen(
     }
     val activeFilters = listOf(category != "all", sub != "all", sort != "default", search.isNotBlank()).count { it }
     val signature = products?.filter { it.featured }?.ifEmpty { products.take(6) }
+    val query = search.trim()
+    val resultCount by rememberUpdatedState(shown.size)
+    LaunchedEffect(query, products != null, trackSearch) {
+        if (query.isEmpty()) lastTrackedQuery = ""
+        if (!trackSearch || products == null || query.isEmpty() || query == lastTrackedQuery || '@' in query) return@LaunchedEffect
+        delay(650L)
+        Analytics.event("search", "query" to query.take(120), "results" to resultCount, path = "/app/shop")
+        lastTrackedQuery = query
+    }
 
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), state,

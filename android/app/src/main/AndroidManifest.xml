@@ -28,6 +28,19 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.creativedimensionslb.shop" android:host="auth" android:path="/callback" />
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="www.creativedimensionslb.com" android:path="/shop" />
+                <data android:scheme="https" android:host="www.creativedimensionslb.com" android:pathPrefix="/shop/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.creativedimensionslb.shop" android:host="shop" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

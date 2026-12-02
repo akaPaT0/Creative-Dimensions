@@ -2,6 +2,8 @@ package com.creativedimensionslb.shop
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -16,18 +18,46 @@ class NativeShopActivity : ComponentActivity() {
     private var shortcutEvent by mutableIntStateOf(0)
     private var authReturn by mutableStateOf<android.net.Uri?>(null)
     private var authEvent by mutableIntStateOf(0)
+    private var shopLink by mutableStateOf<ShopLink?>(null)
+    private var shopLinkEvent by mutableIntStateOf(0)
+    private var foregroundVisit by mutableIntStateOf(0)
     private lateinit var updates: AppUpdates
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Analytics.initialize(applicationContext)
         updates = AppUpdates(this)
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
-        if (savedInstanceState == null) { handleShortcut(intent); handleAuthReturn(intent) }
+        if (savedInstanceState == null) handleIntent(intent)
         val shop = ShopData(applicationContext)
         CatalogPhotos.install()
         val photos = CatalogPhotos(assets)
-        setContent { CreativeShop(shop, photos, shortcut, shortcutEvent, authReturn, authEvent, onUpdate = { updates.openUpdate() }) }
+        setContent {
+            CreativeShop(shop, photos, shortcut, shortcutEvent, authReturn, authEvent, shopLink, shopLinkEvent,
+                foregroundVisit, onUpdate = { updates.openUpdate() })
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Analytics.foreground()
+        foregroundVisit++
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) Analytics.background()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) Analytics.activity()
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) Analytics.activity()
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onResume() {
@@ -38,8 +68,18 @@ class NativeShopActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent) {
         handleShortcut(intent)
         handleAuthReturn(intent)
+        if (intent.action == Intent.ACTION_VIEW) {
+            val link = intent.data?.let { runCatching { ShopLink.from(it) }.getOrNull() } ?: return
+            Analytics.openLink(link)
+            shopLink = link
+            shopLinkEvent++
+        }
     }
 
     private fun handleAuthReturn(intent: Intent) {

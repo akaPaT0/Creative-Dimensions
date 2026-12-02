@@ -74,7 +74,7 @@ internal data class Page(val kind: String, val arg: String = "")
 
 @Composable
 internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: String?, shortcutEvent: Int, authReturn: Uri? = null,
-    authEvent: Int = 0, onUpdate: () -> Unit = {}) {
+    authEvent: Int = 0, shopLink: ShopLink? = null, shopLinkEvent: Int = 0, foregroundVisit: Int = 0, onUpdate: () -> Unit = {}) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -106,6 +106,8 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     var ordersError by remember { mutableStateOf<String?>(null) }
     var ordersLoad by remember { mutableIntStateOf(0) }
     var toast by remember { mutableStateOf<String?>(null) }
+    var handledShortcut by remember { mutableIntStateOf(0) }
+    var handledShopLink by remember { mutableIntStateOf(0) }
     val notifyPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) toast = "You’ll get a notification for new orders and reviews"
@@ -115,7 +117,17 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         if (shortcutEvent > 0) {
             stack.clear()
             tab = when (shortcut) { "Cart" -> Tab.Cart; "Shop" -> Tab.Shop; "Quote" -> Tab.Custom; else -> tab }
+            handledShortcut = shortcutEvent
         }
+    }
+    LaunchedEffect(shopLinkEvent) {
+        if (shopLinkEvent == 0 || shopLink == null) return@LaunchedEffect
+        stack.clear()
+        tab = Tab.Shop
+        val category = shopLink.category
+        if (category != null) stack.add(Page("category", category))
+        if (shopLink.slug != null) stack.add(Page("product", shopLink.path))
+        handledShopLink = shopLinkEvent
     }
     LaunchedEffect(refresh) {
         if (products == null) data.cachedProducts().takeIf { it.isNotEmpty() }?.let { products = it }
@@ -170,10 +182,24 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     fun saveCart(lines: List<CartLine>) { data.saveCart(lines); cart = lines }
     fun push(page: Page) { stack.add(page) }
     fun go(to: Tab) { stack.clear(); tab = to }
-    fun add(line: CartLine): Boolean {
-        val next = addCartLine(cart, line)
+    fun trackCartChange(line: CartLine, change: Int) {
+        if (change == 0) return
+        val item = products?.firstOrNull { it.id == line.productId }
+        val slug = line.slug ?: item?.slug
+        if (change > 0) {
+            Analytics.event("add_to_cart", "slug" to slug, "qty" to change, "price_usd" to line.cents / 100.0,
+                "option" to line.option.ifBlank { line.colour }.ifBlank { null }, productSlug = slug, category = item?.category)
+        } else {
+            Analytics.event("remove_from_cart", "slug" to slug, "qty" to -change, productSlug = slug, category = item?.category,
+                path = "/app/cart")
+        }
+    }
+    fun add(line: CartLine, product: Product): Boolean {
+        val selection = line.copy(slug = product.slug)
+        val next = addCartLine(cart, selection)
         if (next == null) { toast = "Cart limit reached"; return false }
         saveCart(next)
+        trackCartChange(selection, line.quantity)
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         toast = "Added to cart"
         return true
@@ -186,7 +212,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
             t == "contact" -> push(Page("contact"))
             t.startsWith("cat:") -> push(Page("category", t.removePrefix("cat:")))
             t.startsWith("web:") -> openLink(context, Uri.parse(SHOP_ORIGIN + t.removePrefix("web:")))
-            t.startsWith("link:") -> openLink(context, Uri.parse(t.removePrefix("link:")))
+            t.startsWith("link:") -> openContactLink(context, Uri.parse(t.removePrefix("link:")))
         }
     }
     fun googleSignedIn(s: Session) {
@@ -237,12 +263,12 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         askSignIn("Your session ended. Please sign in again.")
     }
     fun openOrders() { if (session == null) askSignIn("Sign in to see your orders.") else { push(Page("orders")); ordersLoad++ } }
-    fun whatsapp(text: String) = openLink(context, Uri.parse(WHATSAPP).buildUpon().appendQueryParameter("text", text).build())
+    fun whatsapp(text: String) = openContactLink(context, Uri.parse(WHATSAPP).buildUpon().appendQueryParameter("text", text).build())
 
     val actions = remember(products, likes, cart) {
         ShopActions(
             open = { push(Page("product", it.id)) },
-            quickAdd = { p -> add(CartLine(p.id, p.name, p.photos.firstOrNull(), "", "", "", p.cents, 1)) },
+            quickAdd = { p -> add(CartLine(p.id, p.name, p.photos.firstOrNull(), "", "", "", p.cents, 1), p) },
             toggleLike = { p ->
                 likes = if (p.id in likes) likes - p.id else likes + p.id
                 data.saveLikes(likes)
@@ -255,7 +281,36 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     BackHandler(stack.isNotEmpty() || tab != Tab.Home) { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else tab = Tab.Home }
 
     val page = stack.lastOrNull()
-    val product = page?.takeIf { it.kind == "product" }?.let { p -> products?.firstOrNull { it.id == p.arg } }
+    fun productFor(arg: String): Product? = products?.firstOrNull {
+        if (arg.startsWith("/shop/")) productUrl(it).removePrefix(SHOP_ORIGIN) == arg else it.id == arg
+    }
+    val product = page?.takeIf { it.kind == "product" }?.let { productFor(it.arg) }
+    val analyticsScreen = when {
+        signIn -> AnalyticsScreen("/app/sign-in", "Sign in")
+        checkout -> AnalyticsScreen("/app/checkout", "Checkout")
+        quote != null -> AnalyticsScreen("/app/custom/quote", "Custom 3D Print quote")
+        page?.kind == "product" -> {
+            val slug = product?.slug ?: page.arg.takeIf { it.startsWith("/shop/") }?.substringAfterLast('/')
+            slug?.let {
+                AnalyticsScreen("/app/product/${productPathSlug(it)}", product?.name ?: "Product", it,
+                    product?.category ?: page.arg.takeIf { arg -> arg.startsWith("/shop/") }?.split('/')?.getOrNull(2), product)
+            }
+        }
+        page?.kind == "category" -> AnalyticsScreen("/app/shop/${Uri.encode(page.arg)}", categoryLabel(page.arg), category = page.arg)
+        page?.kind == "order" -> AnalyticsScreen("/app/order", "Order", key = "order:${page.arg}")
+        page?.kind == "orders" -> AnalyticsScreen("/app/orders", "My orders")
+        page?.kind == "addresses" -> AnalyticsScreen("/app/addresses", "Addresses")
+        page?.kind == "favourites" -> AnalyticsScreen("/app/favourites", "Favourites")
+        page?.kind == "about" -> AnalyticsScreen("/app/about", "About Creative Dimensions")
+        page?.kind == "contact" -> AnalyticsScreen("/app/contact", "Contact")
+        page != null -> null
+        else -> AnalyticsScreen("/app/${tab.name.lowercase(java.util.Locale.ROOT)}", tab.label)
+    }
+    LaunchedEffect(analyticsScreen, foregroundVisit, handledShortcut, handledShopLink) {
+        if (foregroundVisit == 0 || handledShortcut != shortcutEvent || handledShopLink != shopLinkEvent) return@LaunchedEffect
+        val screen = analyticsScreen ?: return@LaunchedEffect
+        Analytics.screen(screen, cart.takeIf { screen.path == "/app/cart" })
+    }
     val showTabs = page?.kind != "product"
     val density = LocalDensity.current
     val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
@@ -295,10 +350,10 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                     val cat = p?.arg.orEmpty()
                     when (p?.kind) {
                         "product" -> {
-                            val item = products?.firstOrNull { it.id == p.arg }
+                            val item = productFor(p.arg)
                             if (item == null) ProductLoading(products != null) { stack.removeAt(stack.lastIndex) }
                             else ProductScreen(item, products.orEmpty(), listFor(p), item.id in likes,
-                                onLike = { actions.toggleLike(item) }, onAdd = ::add,
+                                onLike = { actions.toggleLike(item) }, onAdd = { add(it, item) },
                                 onQuote = { quote = it to productUrl(item) }, onShop = { go(Tab.Shop) },
                                 onCategory = { push(Page("category", it)) }, onTarget = ::target)
                         }
@@ -329,17 +384,25 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                                     onRetry = { refresh++ })
                             }
                             Tab.Shop -> Refreshable(refreshing, { refreshing = true; refresh++ }) {
-                                ShopScreen(products, offline, shopState, "", onQuote = { quote = null to null }, onTarget = ::target,
+                                ShopScreen(products, offline, shopState, "", trackSearch = analyticsScreen?.path == "/app/shop",
+                                    onQuote = { quote = null to null }, onTarget = ::target,
                                     onRetry = { refresh++ })
                             }
                             Tab.Custom -> CustomScreen(customState) { quote = null to null }
                             Tab.Cart -> CartScreen(cart, cartState, onShop = { go(Tab.Shop) }, onQuote = { quote = null to null },
                                 onOpen = { push(Page("product", it)) },
                                 onQuantity = { i, q ->
+                                    val line = cart[i]
+                                    val quantity = q.coerceIn(0, MAX_QUANTITY)
                                     val next = cart.toMutableList()
-                                    if (q <= 0) next.removeAt(i) else next[i] = next[i].copy(quantity = q.coerceAtMost(MAX_QUANTITY))
+                                    if (quantity == 0) next.removeAt(i) else next[i] = line.copy(quantity = quantity)
                                     saveCart(next)
-                                }, onCheckout = { checkout = true }, onTarget = ::target)
+                                    trackCartChange(line, quantity - line.quantity)
+                                }, onCheckout = {
+                                    Analytics.event("checkout_start", "items" to cart.sumOf { it.quantity },
+                                        "total_usd" to (cart.sumOf { it.cents * it.quantity } + DELIVERY_CENTS) / 100.0, path = "/app/checkout")
+                                    checkout = true
+                                }, onTarget = ::target)
                             Tab.Account -> AccountScreen(accountState, session?.email, session?.name.orEmpty(), session?.avatar.orEmpty(), isAdmin, likes.size, onSignIn = { askSignIn() },
                                 onFavourites = { push(Page("favourites")) }, onOrders = ::openOrders,
                                 onAddresses = { push(Page("addresses")) },

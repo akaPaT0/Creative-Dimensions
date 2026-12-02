@@ -11,8 +11,8 @@ android {
         applicationId = "com.creativedimensionslb.shop"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "0.6.9-beta"
+        versionCode = 25
+        versionName = "0.7.0-beta"
     }
 
     buildTypes {
@@ -71,6 +71,7 @@ dependencies {
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("com.google.android.play:app-update:2.1.0")
+    implementation("com.android.installreferrer:installreferrer:2.2")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
