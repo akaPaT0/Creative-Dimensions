@@ -52,7 +52,7 @@ function aiFromText(value: string): AiSource | null {
   if (/claude|anthropic/.test(v)) return "claude";
   if (/gemini|bard/.test(v)) return "gemini";
   if (/copilot/.test(v)) return "copilot";
-  if (/deepseek|mistral|meta\.ai|grok|you\.com|phind|poe\.com|kagi/.test(v)) return "other_ai";
+  if (/deepseek|mistral|le-?chat|meta[._ -]?ai|grok|you\.com|phind|poe\.com|kagi|qwen|kimi|moonshot|doubao|manus|duckassist|huggingchat|character\.ai|chatbot|llm|^ai$|^ai[-_ .]|[-_ .]ai$/.test(v)) return "other_ai";
   return null;
 }
 
