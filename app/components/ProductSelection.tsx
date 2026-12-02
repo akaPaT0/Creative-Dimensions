@@ -6,6 +6,7 @@ import type { ProductPersonalization, ProductPriceOption } from "@/app/data/prod
 import { validatePersonalizationText } from "@/app/lib/product-personalization";
 import type { CartCustomization } from "@/app/lib/cart-items";
 import type { AddToCartOptions } from "./AddToCartButton";
+import { getCurrentProduct, track } from "@/app/lib/analytics/track";
 
 type GalleryJump = (index: number, opts?: { instant?: boolean }) => void;
 
@@ -154,6 +155,7 @@ export function ProductSelectionProvider({
     (variant: ProductColour) => {
       setSelected(variant);
       setNeedsColour(false);
+      track("option_select", { slug: getCurrentProduct()?.slug, option: "colour", value: variant.label });
       // Already showing one of this colour's photos: stay there.
       if (variant.images.includes(images[activeRef.current])) return;
       const index = images.indexOf(variant.images[0]);
@@ -168,6 +170,7 @@ export function ProductSelectionProvider({
   }, []);
 
   const selectOption = useCallback((option: ProductPriceOption) => {
+    track("option_select", { slug: getCurrentProduct()?.slug, option: "price_option", value: option.label });
     setSelectedOption(option);
     setNeedsOption(false);
   }, []);

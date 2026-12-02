@@ -1,5 +1,12 @@
 # Decisions
 
+
+## 2026-12-02 · First-party analytics in the shop's own database
+
+- Store visits, events, bot hits and share links in `cd_analytics_*` tables in the shared Supabase project, written only by server code with the service role. No third-party analytics scripts, so the CSP is unchanged. Keep 12 months (`cd_analytics_purge`, called occasionally by `/api/a`).
+- Bots are logged by `proxy.ts`; people by the browser tracker. Order events are written only by `/api/orders`, never accepted from the browser. Share codes are generated in the browser so `navigator.share` keeps the tap's user activation.
+- Writes are on only for the production deployment by default, so local and preview testing does not mix into the live figures.
+
 ## 2026-11-30 · Account deletion keeps orders unlinked
 
 - Deleting an account removes the login, profile, addresses, likes and wishlist and keeps orders with `user_id` null for business records. Logins shared with Canvas, mailboxes or companies are deleted by support, not self-service, because the identity is shared across apps.

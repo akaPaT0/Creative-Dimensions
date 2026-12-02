@@ -19,6 +19,7 @@ import {
   type StoredCartItem,
 } from "@/app/lib/cart-items";
 import { unitPriceFor } from "@/app/lib/product-options";
+import { flush as flushAnalytics, track } from "@/app/lib/analytics/track";
 
 
 type Address = {
@@ -280,6 +281,14 @@ export default function CheckoutPage() {
   const shipping = promoSummary.shippingUSD;
   const total = subtotal - promoDiscount + shipping;
 
+  // One checkout start per visit to this page, once prices are known.
+  const checkoutStartSent = useRef(false);
+  useEffect(() => {
+    if (checkoutStartSent.current || products.length === 0 || cart.length === 0) return;
+    checkoutStartSent.current = true;
+    track("checkout_start", { items: itemCount, total_usd: Math.round(total * 100) / 100 });
+  }, [products.length, cart.length, itemCount, total]);
+
   const checkoutKeys = useRef(new Map<string, string>());
 
   async function placeOrder() {
@@ -298,6 +307,8 @@ export default function CheckoutPage() {
     }
 
     setPlacing(true);
+    // Send pending analytics first so the order joins a session the server already knows.
+    flushAnalytics();
     try {
       const body = JSON.stringify({ items: cart, addressId, promoCode: appliedPromoCode || undefined });
       const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));

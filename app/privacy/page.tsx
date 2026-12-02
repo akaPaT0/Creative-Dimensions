@@ -17,6 +17,7 @@ const sections = [
   { id: "safeguards", title: "Storage and safeguards" },
   { id: "retention", title: "Retention and deletion" },
   { id: "shop-data", title: "Other shop information" },
+  { id: "analytics", title: "Visit statistics" },
 ] as const;
 
 const googleData = [
@@ -42,7 +43,7 @@ export default function PrivacyPage() {
     <PolicyLayout
       title="Privacy Policy"
       description="How Creative Dimensions handles your information when you use Google Sign-In, shop for 3D printed products, or request a custom print."
-      updatedOn="2026-11-08"
+      updatedOn="2026-12-02"
       sections={sections}
       relatedLink={{ href: "/terms", label: "Terms of Service" }}
     >
@@ -86,6 +87,10 @@ export default function PrivacyPage() {
       <PolicySection section={sections[5]} index={5}>
         <p>We use the contact, delivery and product details you provide to fulfill orders and answer questions about them. When you contact us through WhatsApp, WhatsApp processes the information you send there.</p>
         <p>We use session cookies to keep you signed in and browser storage to remember your cart.</p>
+      </PolicySection>
+
+      <PolicySection section={sections[6]} index={6}>
+        <p>To understand how people find and use the shop, our own website keeps simple visit statistics. It sets a cookie with a random visitor ID (no name or email) and records the pages and products you view, cart and checkout steps, orders you place, and where the visit came from, such as a search engine, social app, AI assistant or shared link. If you are signed in, these statistics are linked to your shop account. We keep them in our own database for up to 12 months. We do not sell them or share them with advertisers or other third parties.</p>
       </PolicySection>
 
       <div className="flex flex-col gap-4 rounded-2xl border border-[#49342e] bg-[#211918] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { finishGoogleSignIn } from "@/app/lib/supabase/google-sign-in";
+import { flush, track } from "@/app/lib/analytics/track";
 
 export default function GoogleSignInCallback() {
   const started = useRef(false);
@@ -13,7 +14,11 @@ export default function GoogleSignInCallback() {
     started.current = true;
 
     void finishGoogleSignIn().then(({ ok, returnPath }) => {
-      if (ok) window.location.replace(new URL(returnPath, window.location.origin));
+      if (ok) {
+        track("sign_in", { method: "google" });
+        flush(true);
+        window.location.replace(new URL(returnPath, window.location.origin));
+      }
       else setFailedReturnPath(returnPath);
     });
   }, []);

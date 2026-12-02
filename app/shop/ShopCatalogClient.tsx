@@ -8,6 +8,7 @@ import LikeIconButton from "../components/LikeIconButton";
 import CartIconButton from "../components/CartIconButton";
 import { Filter, Search, X, ArrowUpDown, Grid3X3, LayoutGrid } from "lucide-react";
 import { pricePrefix } from "@/app/lib/product-options";
+import { track } from "@/app/lib/analytics/track";
 
 export const ALL_CATEGORY_TABS = [
   { id: "all", label: "All Prints" },
@@ -486,6 +487,19 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
 
     return list;
   }, [products, search, category, subCategory, sort]);
+
+  // Record a search once the customer stops typing.
+  const lastSearch = useRef("");
+  const resultCount = filtered.length;
+  useEffect(() => {
+    const query = search.trim().toLowerCase();
+    if (query.length < 2 || query === lastSearch.current) return;
+    const timer = window.setTimeout(() => {
+      lastSearch.current = query;
+      track("search", { query: query.slice(0, 60), results: resultCount });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [search, resultCount]);
 
   // Count active filters for the FAB badge
   const activeFilterCount = [

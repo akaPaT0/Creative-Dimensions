@@ -1,5 +1,11 @@
 # Project state
 
+
+## First-party analytics, collection half (2026-12-02)
+
+- Branch `claude/analytics-collect` from `origin/main`. Unreleased; `supabase-analytics.sql` is not applied. Collection writes only when `VERCEL_ENV=production` unless `CD_ANALYTICS=on|off` overrides it, so local and preview runs never write by default.
+- `proxy.ts` logs known bots (list in `app/lib/analytics/bots.ts`) to `cd_analytics_bot_hits` after the response. `app/components/AnalyticsTracker.tsx` (root layout) and `app/lib/analytics/track.ts` record human visits and shop events to `POST /api/a`; `/api/orders` writes `order_placed` server-side. Share buttons add `?s=<code>`. Privacy policy has a "Visit statistics" section. The admin dashboard is built separately against the same contract.
+
 ## Content Security Policy branch (2026-12-01)
 
 - `claude/csp` adds a full CSP and HSTS in `next.config.ts` (see WORKLOG). Unreleased. Before release, check a Vercel preview: Google sign-in round trip, a signed-in account page, a real Turnstile challenge and the 3D previews. Vercel preview toolbar (vercel.live) is intentionally not allowed. Any new third-party script, API, image host or embed must be added to the policy.

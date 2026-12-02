@@ -1,5 +1,12 @@
 # Worklog
 
+
+## 2026-12-02 · First-party analytics collection
+
+- Branch `claude/analytics-collect` from `origin/main`. Added `supabase-analytics.sql` (five `cd_analytics_*` tables, RLS on with no policies, browser roles revoked; `cd_analytics_collect`, `cd_analytics_record_order` and `cd_analytics_purge` for service role only). Not applied to Supabase.
+- Added bot logging in `proxy.ts`, the browser tracker, `POST /api/a`, server-side `order_placed` in `/api/orders` (after the response), share codes on `ShareButton`, event wiring (product view/time, options, search, cart, checkout, contact, sign-in/up, outbound) and a privacy paragraph.
+- Verified: TypeScript, focused ESLint (remaining errors in CustomRequestModal and ShopCatalogClient predate this branch), 20 Node tests including new `scripts/analytics.test.mjs`, clean `next build`, the migration twice in a disposable WSL PostgreSQL 16 (functions, placeholder upgrade, duplicate order, foreign session, anon/authenticated denied), and a local `next start` with writes off (pages 200, `/api/a` 204/400/403/413, tracker cookies and batches in the browser, no console or CSP errors). Not pushed or deployed.
+
 ## 2026-12-01 · Content Security Policy and HSTS
 
 - Branch `claude/csp` from `origin/main`. `next.config.ts` now sends a full CSP (default-src 'self'; scripts only from the site, inline Next.js bootstrap and Turnstile; data only to the site, Supabase https/wss and the drei 3D lighting files; images from the site, Supabase/Vercel Blob storage, Google avatars and /links favicons) plus `Strict-Transport-Security: max-age=63072000; includeSubDomains`. 'unsafe-eval' is added only for `next dev`.

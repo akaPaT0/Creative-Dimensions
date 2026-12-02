@@ -22,6 +22,8 @@ import {
 } from "@/app/lib/cart-items";
 import { findPriceOption } from "@/app/lib/product-options";
 import { validatePersonalizationText } from "@/app/lib/product-personalization";
+import { analyticsIdsFromRequest, recordOrderPlaced } from "@/app/lib/analytics/server";
+import { slugify } from "@/app/lib/product-url";
 
 type OrderRequestItem = {
   productId: string;
@@ -651,6 +653,23 @@ export async function POST(req: Request) {
   }
   const placed = rowToOrder(data.order);
   if (data.status === "created") {
+    // Analytics: after the response, never blocking or failing the order.
+    const analyticsIds = analyticsIdsFromRequest(req);
+    const requestHeaders = new Headers(req.headers);
+    after(() =>
+      recordOrderPlaced({
+        headers: requestHeaders,
+        ids: analyticsIds,
+        userId,
+        orderId: placed.id,
+        orderNumber: placed.orderNumber,
+        totalUSD: placed.totalUSD,
+        items: placed.items.map((item) => {
+          const product = byId.get(String(item.productId));
+          return { productId: String(item.productId), slug: product ? slugify(String(product.slug)) : null, qty: item.quantity };
+        }),
+      })
+    );
     after(async () => {
       try {
         await attachPrivatePreviews(placed, items);

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { FileBox, ImagePlus, MessageCircle, X } from "lucide-react";
 import Turnstile from "./Turnstile";
+import { track } from "@/app/lib/analytics/track";
 
 export const CUSTOM_REQUEST_OPEN_EVENT = "cd:open-custom-request";
 
@@ -213,6 +214,7 @@ export default function CustomRequestModal({
 
   const openWhatsApp = (text: string) => {
     const url = `https://wa.me/${phoneE164}?text=${encodeURIComponent(text)}`;
+    track("contact_click", { channel: "whatsapp", context: "custom_request" }, { now: true });
     const win = window.open(url, "_blank", "noopener,noreferrer");
     // Popup blockers can stop window.open after an async upload; fall back to same tab.
     if (!win) window.location.href = url;

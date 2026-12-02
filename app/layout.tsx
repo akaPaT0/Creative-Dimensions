@@ -5,6 +5,7 @@ import "./globals.css";
 import { DEFAULT_OG_IMAGE, SITE_URL } from "@/app/lib/site";
 import { SupabaseAuthProvider } from "@/app/lib/supabase/auth-client";
 import BackToTop from "@/app/components/BackToTop";
+import AnalyticsTracker from "@/app/components/AnalyticsTracker";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -87,6 +88,7 @@ export default function RootLayout({
           {children}
           {modal}
           <BackToTop />
+          <AnalyticsTracker />
         </SupabaseAuthProvider>
       </body>
     </html>

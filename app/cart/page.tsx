@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowRight, Minus, Plus, Trash2, ShoppingCart } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -17,6 +17,8 @@ import {
   type StoredCartItem,
 } from "../lib/cart-items";
 import { unitPriceFor } from "../lib/product-options";
+import { track } from "../lib/analytics/track";
+import { slugify } from "../lib/product-url";
 
 type CartLine = {
   key: string;
@@ -103,6 +105,14 @@ export default function CartPage() {
   const estimatedShipping = cartLines.length > 0 ? 5 : 0;
   const total = subtotal + estimatedShipping;
 
+  // One cart view per visit to this page, once prices are known.
+  const cartViewSent = useRef(false);
+  useEffect(() => {
+    if (cartViewSent.current || !productsLoaded) return;
+    cartViewSent.current = true;
+    track("cart_view", { items: itemCount, subtotal_usd: Math.round(subtotal * 100) / 100 });
+  }, [productsLoaded, itemCount, subtotal]);
+
   function setQuantity(lineKey: string, nextQuantity: number) {
     const quantity = Math.max(1, Math.floor(nextQuantity));
     setCartItems((prev) =>
@@ -111,6 +121,14 @@ export default function CartPage() {
   }
 
   function removeItem(lineKey: string) {
+    const line = cartLines.find((x) => x.key === lineKey);
+    if (line) {
+      track("remove_from_cart", {
+        product_id: line.productId,
+        slug: slugify(String(line.product.slug)),
+        qty: line.quantity,
+      }, { product_slug: slugify(String(line.product.slug)), category: line.product.category });
+    }
     setCartItems((prev) => prev.filter((x) => cartLineKey(x) !== lineKey));
   }
 

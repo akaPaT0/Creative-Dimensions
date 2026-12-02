@@ -8,6 +8,7 @@ import {
   parseCustomization,
   type CartCustomization,
 } from "@/app/lib/cart-items";
+import { getCurrentProduct, track } from "@/app/lib/analytics/track";
 
 export type AddToCartOptions = {
   /** e.g. the chosen colour; items with different customization stay separate lines. */
@@ -60,6 +61,17 @@ export function addToCart(productId: string, options: AddToCartOptions = {}) {
 
   window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(current));
   window.dispatchEvent(new Event(CART_UPDATED_EVENT));
+
+  // The product page knows the price; elsewhere /api/a fills in the product from its id.
+  const product = getCurrentProduct();
+  const onPage = product?.id === id ? product : null;
+  track("add_to_cart", {
+    product_id: id,
+    slug: onPage?.slug,
+    qty: 1,
+    price_usd: options.customization?.option ? undefined : onPage?.priceUSD ?? undefined,
+    option: options.customization?.option?.label ?? (options.customization?.summary || undefined),
+  });
 }
 
 export default function AddToCartButton({

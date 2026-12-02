@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import Turnstile from "@/app/components/Turnstile";
 import { useSupabaseAuth } from "@/app/lib/supabase/auth-client";
 import { startGoogleSignIn } from "@/app/lib/supabase/google-sign-in";
+import { track } from "@/app/lib/analytics/track";
 
 type Props = {
   open: boolean;
@@ -105,10 +106,12 @@ export default function AuthModal({ open, mode = "sign-in", onClose }: Props) {
     }
 
     if (authMode === "sign-up") {
+      track("sign_up", { method: "email" }, { now: true });
       setMessage("Check your email for a confirmation link. It can take a minute and may land in Spam.");
       return;
     }
 
+    track("sign_in", { method: "email" }, { now: true });
     onClose();
   }
 
