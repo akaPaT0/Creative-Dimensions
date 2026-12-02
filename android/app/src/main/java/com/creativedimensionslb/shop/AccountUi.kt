@@ -296,7 +296,7 @@ internal fun AddressSheet(account: ShopAccount, initial: Address, onSaved: (Addr
 internal fun CheckoutSheet(
     account: ShopAccount, signedIn: Boolean, lines: List<CartLine>, products: List<Product>,
     onSignIn: () -> Unit, onWhatsApp: (String) -> Boolean, onPlaced: (Order) -> Unit, onOpenOrder: (Order) -> Unit,
-    onSessionEnded: () -> Unit, onDismiss: () -> Unit,
+    onEnableUpdates: (() -> Unit)?, onSessionEnded: () -> Unit, onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     // The total the shop confirmed after a price change; asked again if the order or promo changes.
@@ -335,7 +335,8 @@ internal fun CheckoutSheet(
     SiteSheet(onDismiss) {
         val done = placed
         if (done != null) {
-            Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.padding(top = 8.dp).size(64.dp).clip(CircleShape).background(Color(0x1A6EE7B7)), contentAlignment = Alignment.Center) {
                     Icon(Lucide.CheckBold, null, Modifier.size(28.dp), tint = Color(0xFF6EE7B7))
                 }
@@ -349,6 +350,8 @@ internal fun CheckoutSheet(
                         DetailRow("Total", usd(done.totalCents))
                     }
                 }
+                if (onEnableUpdates != null) SecondaryButton("Get updates about this order?", Modifier.fillMaxWidth().padding(top = 16.dp),
+                    onClick = onEnableUpdates)
                 PrimaryButton("Track order", Modifier.fillMaxWidth().padding(top = 20.dp)) { onOpenOrder(done) }
                 SecondaryButton("Keep shopping", Modifier.fillMaxWidth().padding(top = 10.dp), fill = CD.w(.06f), onClick = onDismiss)
             }

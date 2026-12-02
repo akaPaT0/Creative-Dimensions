@@ -57,8 +57,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Space the screens leave for the top bar and bottom tab bar. */
 internal data class ChromeInsets(val top: Dp, val bottom: Dp)
@@ -74,8 +79,10 @@ internal data class Page(val kind: String, val arg: String = "")
 
 @Composable
 internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: String?, shortcutEvent: Int, authReturn: Uri? = null,
-    authEvent: Int = 0, shopLink: ShopLink? = null, shopLinkEvent: Int = 0, foregroundVisit: Int = 0, onUpdate: () -> Unit = {}) {
+    authEvent: Int = 0, shopLink: ShopLink? = null, shopLinkEvent: Int = 0, foregroundVisit: Int = 0,
+    notificationOpens: Flow<NotificationTarget> = emptyFlow(), pushAvailable: Boolean = false, onUpdate: () -> Unit = {}) {
     val context = LocalContext.current
+    val activity = context as? NativeShopActivity
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
@@ -100,19 +107,33 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     /** Full-screen “Opening Google…” / “Signing you in…” while Google sign-in works. */
     var googleStage by remember { mutableStateOf<String?>(null) }
     var isAdmin by remember { mutableStateOf(false) }
-    val account = remember { ShopAccount(context.applicationContext) }
+    val account = remember { ShopAccount.current(context) }
     var session by remember { mutableStateOf(account.session) }
+    val inbox = remember(session?.userId) { NotificationInbox(account, session?.userId) }
+    val pushRevision by ShopMessagingService.revision.collectAsState()
+    val notificationsAllowed = activity?.notificationsAllowed == true
+    var promos by remember { mutableStateOf(Push.promos(context)) }
+    var pendingOrder by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingRead by rememberSaveable { mutableStateOf<String?>(null) }
     var orders by remember { mutableStateOf<List<Order>?>(null) }
     var ordersError by remember { mutableStateOf<String?>(null) }
     var ordersLoad by remember { mutableIntStateOf(0) }
     var toast by remember { mutableStateOf<String?>(null) }
     var handledShortcut by remember { mutableIntStateOf(0) }
     var handledShopLink by remember { mutableIntStateOf(0) }
-    val notifyPermission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) toast = "You’ll get a notification for new orders and reviews"
+    fun showShopLink(link: ShopLink) {
+        stack.clear()
+        tab = Tab.Shop
+        link.category?.let { stack.add(Page("category", it)) }
+        if (link.slug != null) stack.add(Page("product", link.path))
     }
 
+    LaunchedEffect(session?.userId, notificationsAllowed, pushAvailable) {
+        if (pushAvailable) Push.sync(context)
+    }
+    LaunchedEffect(inbox, foregroundVisit, pushRevision) {
+        if (foregroundVisit > 0) inbox.refresh()
+    }
     LaunchedEffect(shortcutEvent) {
         if (shortcutEvent > 0) {
             stack.clear()
@@ -122,11 +143,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     }
     LaunchedEffect(shopLinkEvent) {
         if (shopLinkEvent == 0 || shopLink == null) return@LaunchedEffect
-        stack.clear()
-        tab = Tab.Shop
-        val category = shopLink.category
-        if (category != null) stack.add(Page("category", category))
-        if (shopLink.slug != null) stack.add(Page("product", shopLink.path))
+        showShopLink(shopLink)
         handledShopLink = shopLinkEvent
     }
     LaunchedEffect(refresh) {
@@ -153,12 +170,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         // null = couldn't tell (offline): keep the current state and the alerts as they are.
         val admin = if (session == null) false else account.isAdmin() ?: return@LaunchedEffect
         isAdmin = admin
-        if (isAdmin) {
-            if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context,
-                    android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-                notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            AdminAlerts.schedule(context)
-        } else AdminAlerts.cancel(context)
+        if (isAdmin) AdminAlerts.schedule(context) else AdminAlerts.cancel(context)
     }
     LaunchedEffect(authEvent) {
         val uri = authReturn ?: return@LaunchedEffect
@@ -264,6 +276,49 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
     }
     fun openOrders() { if (session == null) askSignIn("Sign in to see your orders.") else { push(Page("orders")); ordersLoad++ } }
     fun whatsapp(text: String) = openContactLink(context, Uri.parse(WHATSAPP).buildUpon().appendQueryParameter("text", text).build())
+    fun openNotification(target: NotificationTarget) {
+        scope.launch { inbox.markRead(target.id) }
+        val path = target.url?.takeIf { it.startsWith("/") && !it.startsWith("//") }
+        val uri = path?.let { Uri.parse(SHOP_ORIGIN + it) }
+        val parts = uri?.pathSegments.orEmpty()
+        val orderId = parts.getOrNull(1)?.takeIf { it.length <= 128 && it.all { c -> c.isLetterOrDigit() || c == '-' || c == '_' } }
+        val link = uri?.let { ShopLink.from(it) }
+        pendingOrder = null
+        pendingRead = null
+        when {
+            parts.firstOrNull() == "orders" && parts.size == 2 && orderId != null -> {
+                if (session == null) {
+                    go(Tab.Account)
+                    askSignIn("Sign in to see your order.")
+                    pendingRead = target.id
+                }
+                pendingOrder = orderId
+            }
+            link != null -> showShopLink(link)
+            path == null || path == "/" -> go(Tab.Home)
+            else -> go(Tab.Shop)
+        }
+    }
+    val handlePushOpen by rememberUpdatedState<(NotificationTarget) -> Unit> { target ->
+        Analytics.event("notification_open", "kind" to target.kind, "id" to target.id)
+        quote = null
+        checkout = false
+        checkoutAfterSignIn = false
+        signIn = false
+        openNotification(target)
+    }
+    LaunchedEffect(notificationOpens) { notificationOpens.collect { handlePushOpen(it) } }
+    LaunchedEffect(pendingOrder, session?.userId) {
+        val id = pendingOrder ?: return@LaunchedEffect
+        if (session == null) return@LaunchedEffect
+        go(Tab.Account)
+        push(Page("orders"))
+        push(Page("order", id))
+        ordersLoad++
+        pendingRead?.let { notificationId -> scope.launch { inbox.markRead(notificationId) } }
+        pendingRead = null
+        pendingOrder = null
+    }
 
     val actions = remember(products, likes, cart) {
         ShopActions(
@@ -300,6 +355,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
         page?.kind == "order" -> AnalyticsScreen("/app/order", "Order", key = "order:${page.arg}")
         page?.kind == "orders" -> AnalyticsScreen("/app/orders", "My orders")
         page?.kind == "addresses" -> AnalyticsScreen("/app/addresses", "Addresses")
+        page?.kind == "notifications" -> AnalyticsScreen("/app/notifications", "Notifications")
         page?.kind == "favourites" -> AnalyticsScreen("/app/favourites", "Favourites")
         page?.kind == "about" -> AnalyticsScreen("/app/about", "About Creative Dimensions")
         page?.kind == "contact" -> AnalyticsScreen("/app/contact", "Contact")
@@ -371,12 +427,33 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                         }
                         "order" -> {
                             val o = orders?.firstOrNull { it.id == p.arg }
-                            if (o == null) ProductLoading(orders != null) { stack.removeAt(stack.lastIndex) }
-                            else OrderScreen(o, listFor(p), onWhatsApp = {
+                            if (o != null) OrderScreen(o, listFor(p), onWhatsApp = {
                                 whatsapp("Hi Creative Dimensions, I have a question about my order ${o.number.ifBlank { o.id }}.")
                             }, onProduct = { id -> if (products?.any { it.id == id } == true) push(Page("product", id)) })
+                            else if (ordersError != null || orders != null || session == null) {
+                                Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                                    when {
+                                        session == null -> EmptyCard("Sign in to see your order.", "",
+                                            "Sign in", onAction = { askSignIn("Sign in to see your order.") })
+                                        ordersError != null -> EmptyCard("Couldn’t load this order.", ordersError.orEmpty(),
+                                            "Try again", onAction = { ordersLoad++ })
+                                        else -> EmptyCard("Order unavailable", "You can see your other orders in My orders.",
+                                            "My orders", onAction = { stack.removeAt(stack.lastIndex) })
+                                    }
+                                }
+                            } else ProductLoading(false) { stack.removeAt(stack.lastIndex) }
                         }
                         "addresses" -> AddressesScreen(account, listFor(p), ::sessionEnded)
+                        "notifications" -> NotificationsScreen(inbox, session != null, listFor(p), pushAvailable,
+                            showPermission = (pushAvailable || isAdmin) && !notificationsAllowed,
+                            ordersEnabled = activity?.orderNotificationsEnabled == true, promos = promos,
+                            onPermission = { activity?.manageNotifications() },
+                            onOrders = { activity?.manageNotifications(orderChannel = true) },
+                            onPromos = { enabled -> promos = enabled; Push.setPromos(context, enabled) },
+                            onSignIn = { askSignIn("Sign in to see order updates.") },
+                            onRefresh = { if (!inbox.refreshing) scope.launch { inbox.refresh() } },
+                            onOlder = { if (!inbox.refreshing) scope.launch { inbox.refresh(older = true) } },
+                            onReadAll = { scope.launch { inbox.markRead() } }, onOpen = ::openNotification)
                         else -> when (t) {
                             Tab.Home -> Refreshable(refreshing, { refreshing = true; refresh++ }) {
                                 HomeScreen(products, offline, homeState, onCategory = { push(Page("category", it)) },
@@ -403,14 +480,26 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                                         "total_usd" to (cart.sumOf { it.cents * it.quantity } + DELIVERY_CENTS) / 100.0, path = "/app/checkout")
                                     checkout = true
                                 }, onTarget = ::target)
-                            Tab.Account -> AccountScreen(accountState, session?.email, session?.name.orEmpty(), session?.avatar.orEmpty(), isAdmin, likes.size, onSignIn = { askSignIn() },
+                            Tab.Account -> AccountScreen(accountState, session?.email, session?.name.orEmpty(), session?.avatar.orEmpty(), isAdmin,
+                                likes.size, inbox.unread, onSignIn = { askSignIn() },
                                 onFavourites = { push(Page("favourites")) }, onOrders = ::openOrders,
+                                onNotifications = { push(Page("notifications")); scope.launch { inbox.refresh() } },
                                 onAddresses = { push(Page("addresses")) },
-                                onSignOut = { scope.launch { account.signOut(); forgetGoogleAutoSignIn(context); session = null; orders = null; toast = "Signed out" } },
+                                onSignOut = { scope.launch {
+                                    account.signOut {
+                                        withContext(Dispatchers.Main) {
+                                            session = null; orders = null; toast = "Signed out"
+                                            Push.signedOut(context)
+                                        }
+                                    }
+                                    forgetGoogleAutoSignIn(context)
+                                } },
                                 onDelete = { reason, details ->
                                     try {
                                         account.deleteAccount(reason, details)
-                                        session = null; orders = null; toast = "Your account was deleted"; forgetGoogleAutoSignIn(context)
+                                        session = null; orders = null; toast = "Your account was deleted"
+                                        Push.signedOut(context)
+                                        forgetGoogleAutoSignIn(context)
                                         null
                                     } catch (e: CancellationException) { throw e } catch (e: ShopError) {
                                         if (e.status == 401) { session = null; orders = null }
@@ -427,7 +516,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
 
                 AnimatedVisibility(showTabs, Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                    TabBar(tab, cart.sumOf { it.quantity }) { picked ->
+                    TabBar(tab, cart.sumOf { it.quantity }, inbox.unread) { picked ->
                         if (picked == tab && stack.isEmpty()) scope.launch {
                             when (picked) {
                                 Tab.Home -> homeState.animateScrollToItem(0); Tab.Shop -> shopState.animateScrollToItem(0)
@@ -475,6 +564,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 },
                 onOpenOrder = { order -> checkout = false; stack.clear(); tab = Tab.Account; push(Page("orders")); push(Page("order", order.id)); ordersLoad++ },
+                onEnableUpdates = if (pushAvailable && !notificationsAllowed) ({ activity?.manageNotifications() }) else null,
                 onSessionEnded = ::sessionEnded) { checkout = false }
             googleStage?.let { SignInLoading(it) }
             // The phone's own Google account picker; the browser only if it can't be used or the server rejects it.
@@ -508,7 +598,7 @@ private fun TopBar(page: Page?, product: Product?, tab: Tab, scrolled: Boolean, 
     val title = when (page?.kind) {
         "product" -> product?.name.orEmpty(); "category" -> categoryLabel(page.arg); "favourites" -> "Favourites"
         "about" -> "About"; "contact" -> "Contact"; "orders" -> "My orders"; "order" -> "Order"
-        "addresses" -> "Addresses"; else -> null
+        "addresses" -> "Addresses"; "notifications" -> "Notifications"; else -> null
     }
     Row(Modifier.fillMaxWidth().background(bg).drawBehind {
         drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
@@ -554,7 +644,7 @@ private fun CountBadge(count: Int, modifier: Modifier) {
 // ── Bottom tab bar ─────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun TabBar(active: Tab, cartCount: Int, onPick: (Tab) -> Unit) {
+private fun TabBar(active: Tab, cartCount: Int, notificationUnread: Int, onPick: (Tab) -> Unit) {
     Row(Modifier.fillMaxWidth().background(Color(0xFF0E0E10)).drawBehind {
         drawLine(CD.w(.08f), Offset.Zero, Offset(size.width, 0f), 1.dp.toPx())
     }.navigationBarsPadding().height(68.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -568,6 +658,7 @@ private fun TabBar(active: Tab, cartCount: Int, onPick: (Tab) -> Unit) {
                         Icon(t.icon, t.label, Modifier.size(21.dp), tint = tint)
                     }
                     if (t == Tab.Cart && cartCount > 0) CountBadge(cartCount, Modifier.align(Alignment.TopEnd))
+                    if (t == Tab.Account && notificationUnread > 0) CountBadge(notificationUnread, Modifier.align(Alignment.TopEnd))
                 }
                 Text(t.label, Modifier.padding(top = 3.dp), color = tint, fontSize = 11.sp, lineHeight = 14.sp,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
@@ -632,8 +723,9 @@ private val LEAVE_REASONS = listOf(
 )
 
 @Composable
-private fun AccountScreen(state: LazyListState, email: String?, name: String, avatar: String, isAdmin: Boolean, favourites: Int, onSignIn: () -> Unit, onFavourites: () -> Unit,
-    onOrders: () -> Unit, onAddresses: () -> Unit, onSignOut: () -> Unit, onDelete: suspend (String?, String) -> String?, onTarget: (String) -> Unit) {
+private fun AccountScreen(state: LazyListState, email: String?, name: String, avatar: String, isAdmin: Boolean, favourites: Int,
+    notificationUnread: Int, onSignIn: () -> Unit, onFavourites: () -> Unit, onOrders: () -> Unit, onNotifications: () -> Unit,
+    onAddresses: () -> Unit, onSignOut: () -> Unit, onDelete: suspend (String?, String) -> String?, onTarget: (String) -> Unit) {
     val chrome = LocalChrome.current
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -672,7 +764,8 @@ private fun AccountScreen(state: LazyListState, email: String?, name: String, av
             Triple(Lucide.Package, "My orders", onOrders),
             if (email != null) Triple(Lucide.Home, "Addresses", onAddresses) else null,
             Triple(Lucide.Heart, if (favourites > 0) "Favourites · $favourites" else "Favourites", onFavourites),
-        )) }
+            Triple(Lucide.Bell, "Notifications", onNotifications),
+        ), lastBadge = notificationUnread) }
         item { AccountGroup(listOf(
             Triple(Lucide.Sparkles, "About Creative Dimensions") { onTarget("about") },
             Triple(Lucide.Message, "Contact us") { onTarget("contact") },
@@ -735,7 +828,7 @@ private fun AccountScreen(state: LazyListState, email: String?, name: String, av
 }
 
 @Composable
-private fun AccountGroup(rows: List<Triple<ImageVector, String, () -> Unit>>) {
+private fun AccountGroup(rows: List<Triple<ImageVector, String, () -> Unit>>, lastBadge: Int = 0) {
     Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CD.Card)
         .border(1.dp, CD.w(.1f), RoundedCornerShape(20.dp))) {
         rows.forEachIndexed { i, (icon, label, onClick) ->
@@ -744,6 +837,7 @@ private fun AccountGroup(rows: List<Triple<ImageVector, String, () -> Unit>>) {
             }.padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, Modifier.size(20.dp), tint = CD.w(.7f))
                 Text(label, Modifier.weight(1f).padding(start = 20.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                if (i == rows.lastIndex && lastBadge > 0) CountBadge(lastBadge, Modifier.padding(end = 10.dp))
                 Icon(Lucide.ChevronRight, null, Modifier.size(16.dp), tint = CD.w(.3f))
             }
         }

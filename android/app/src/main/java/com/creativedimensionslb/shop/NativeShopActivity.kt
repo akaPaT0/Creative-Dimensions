@@ -1,17 +1,23 @@
 package com.creativedimensionslb.shop
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 
 class NativeShopActivity : ComponentActivity() {
     private var shortcut by mutableStateOf<String?>(null)
@@ -22,10 +28,21 @@ class NativeShopActivity : ComponentActivity() {
     private var shopLinkEvent by mutableIntStateOf(0)
     private var foregroundVisit by mutableIntStateOf(0)
     private lateinit var updates: AppUpdates
+    private val notificationTargets = Channel<NotificationTarget>(Channel.UNLIMITED)
+    private val notificationOpens = notificationTargets.receiveAsFlow()
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        updateNotificationSettings()
+    }
+    internal var notificationsAllowed by mutableStateOf(false)
+        private set
+    internal var orderNotificationsEnabled by mutableStateOf(false)
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Analytics.initialize(applicationContext)
+        val pushAvailable = Push.initialize(applicationContext)
+        updateNotificationSettings()
         updates = AppUpdates(this)
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
@@ -35,7 +52,8 @@ class NativeShopActivity : ComponentActivity() {
         val photos = CatalogPhotos(assets)
         setContent {
             CreativeShop(shop, photos, shortcut, shortcutEvent, authReturn, authEvent, shopLink, shopLinkEvent,
-                foregroundVisit, onUpdate = { updates.openUpdate() })
+                foregroundVisit, notificationOpens, pushAvailable,
+                onUpdate = { updates.openUpdate() })
         }
     }
 
@@ -63,6 +81,7 @@ class NativeShopActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         updates.onResume()
+        updateNotificationSettings()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -72,6 +91,10 @@ class NativeShopActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent) {
+        NotificationTarget.fromIntent(intent)?.let {
+            notificationTargets.trySend(it)
+            return
+        }
         handleShortcut(intent)
         handleAuthReturn(intent)
         if (intent.action == Intent.ACTION_VIEW) {
@@ -80,6 +103,26 @@ class NativeShopActivity : ComponentActivity() {
             shopLink = link
             shopLinkEvent++
         }
+    }
+
+    private fun updateNotificationSettings() {
+        notificationsAllowed = Push.allowed(this)
+        orderNotificationsEnabled = Push.ordersEnabled(this)
+    }
+
+    internal fun manageNotifications(orderChannel: Boolean = false) {
+        val prefs = getSharedPreferences("shop_push_permission", MODE_PRIVATE)
+        if (Build.VERSION.SDK_INT >= 33 && !Push.allowed(this) &&
+            (!prefs.getBoolean("requested", false) || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+            prefs.edit().putBoolean("requested", true).apply()
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        val channel = orderChannel && Push.allowed(this)
+        val settings = Intent(if (channel) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        if (channel) settings.putExtra(Settings.EXTRA_CHANNEL_ID, ORDER_CHANNEL)
+        runCatching { startActivity(settings) }
     }
 
     private fun handleAuthReturn(intent: Intent) {

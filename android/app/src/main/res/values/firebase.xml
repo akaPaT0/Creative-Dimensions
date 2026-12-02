@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="firebase_project_id" translatable="false">creative-dimensions</string>
+    <string name="firebase_app_id" translatable="false">1:450712284155:android:324e0a109ac4cb0343395e</string>
+    <string name="firebase_api_key" translatable="false">AIzaSyCcDhNc5wcglL_FzaJ8ho6BOvDPr1CHKGA</string>
+    <string name="firebase_sender_id" translatable="false">450712284155</string>
+</resources>

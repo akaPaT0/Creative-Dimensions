@@ -183,6 +183,14 @@ private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
 
 /** Sign-in with the same Creative Dimensions account as the website, and the shop's account APIs. */
 internal class ShopAccount(context: Context) {
+    companion object {
+        @Volatile private var shared: ShopAccount? = null
+
+        fun current(context: Context): ShopAccount = shared ?: synchronized(this) {
+            shared ?: ShopAccount(context.applicationContext).also { shared = it }
+        }
+    }
+
     private val context: Context = context.applicationContext
     private val store = SessionStore(context)
     private val pkce = context.getSharedPreferences("shop_google", Context.MODE_PRIVATE)
@@ -360,9 +368,10 @@ internal class ShopAccount(context: Context) {
         rememberEmailLink(mail, verifier)
     }
 
-    suspend fun signOut() = withContext(Dispatchers.IO) {
+    suspend fun signOut(onLocalSignOut: suspend () -> Unit = {}) = withContext(Dispatchers.IO) {
         val current = session
         lock.withLock { session = null; store.save(null) }
+        onLocalSignOut()
         if (current != null) runCatching {
             call("POST", "$AUTH_ORIGIN/auth/v1/logout?scope=local", authHeaders() + ("Authorization" to "Bearer ${current.accessToken}"))
         }
@@ -370,14 +379,15 @@ internal class ShopAccount(context: Context) {
     }
 
     /** A valid access token, refreshed when it's about to expire. Signs out if the refresh token was revoked. */
-    private suspend fun token(force: Boolean = false): String = lock.withLock {
+    private suspend fun token(force: Boolean = false, expectedUserId: String? = null, clearExpiredSession: Boolean = true): String = lock.withLock {
         var current = session ?: throw ShopError("Sign in to continue.", 401)
+        if (expectedUserId != null && current.userId != expectedUserId) throw ShopError("Sign in to continue.", 401)
         store.load()?.takeIf { it.userId == current.userId && it.expiresAt > current.expiresAt }?.let { current = it; session = it }
         if (!force && current.expiresAt - System.currentTimeMillis() > 60_000) return current.accessToken
         val reply = call("POST", "$AUTH_ORIGIN/auth/v1/token?grant_type=refresh_token", authHeaders(),
             JSONObject().put("refresh_token", current.refreshToken).toString())
         if (reply.status == 400 || reply.status == 401 || reply.status == 403) {
-            session = null; store.save(null)
+            if (clearExpiredSession) { session = null; store.save(null) }
             throw ShopError("Your session ended. Please sign in again.", 401)
         }
         if (reply.status != 200) throw ShopError("Couldn’t reach your account. Please try again.", reply.status)
@@ -394,6 +404,21 @@ internal class ShopAccount(context: Context) {
             // (A revoked or deleted account fails the refresh above, which signs out.)
             if (reply.status == 401) throw ShopError("Couldn\u2019t reach your account. Please try again.", 503)
             reply
+        }
+
+    /** Notification routes are optional. An error here must never end the shop session. */
+    suspend fun notificationRequest(userId: String?, method: String, path: String = "", body: JSONObject? = null): String? =
+        withContext(Dispatchers.IO) {
+            try {
+                val headers = if (userId == null) emptyMap()
+                    else mapOf("Authorization" to "Bearer ${token(expectedUserId = userId, clearExpiredSession = false)}")
+                val reply = call(method, "$SHOP_ORIGIN/api/notifications$path", headers, body?.toString())
+                reply.body.takeIf { reply.status in 200..299 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
         }
 
     suspend fun orders(): List<Order> {
