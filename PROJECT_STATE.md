@@ -1,5 +1,9 @@
 # Project state
 
+## Shareable custom order link (2026-12-02)
+
+- `claude/custom-order-link` adds `/custom-order` as a public link to the homepage quote popup. The redirect preserves attribution parameters. The Navbar opens the existing form and clears the one-time URL parameter. Pending release.
+
 ## Customer notifications (2026-12-02)
 
 - Local branch `claude/notifications` adds the website inbox, browser Web Push and Android inbox/device APIs and FCM delivery. Admin Notifications composes promo/event broadcasts, tests an admin’s devices and shows delivery counts. Order status changes, restored availability and lower listing prices enqueue notices after successful admin edits. Reviews currently support moderation only.

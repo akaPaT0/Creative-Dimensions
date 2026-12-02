@@ -1,5 +1,9 @@
 # Worklog
 
+## 2026-12-02 · Shareable custom order link
+
+- Added `/custom-order` in `next.config.ts` and the one-time quote trigger in `Navbar.tsx`. TypeScript, all 26 Node tests, a clean production build with a local Supabase fixture, and signed-out browser checks passed. Pending release.
+
 ## 2026-12-02 · Customer notifications
 
 - Requested the shared notifications contract for website customers and Android. Added `supabase-notifications.sql`, server delivery and validation in `app/lib/notify`, customer/admin API routes, and order and product triggers. The storefront now has a signed-in bell, checkout and account push controls, a dismissible guest sales opt-in, and a push worker. The admin composer adds tests, audience filters, live preview and history. Privacy and first-party analytics cover notification delivery and opens.

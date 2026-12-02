@@ -26,6 +26,10 @@ import NotificationBell from "./NotificationBell";
 
 const CART_STORAGE_KEY = "cd_cart_v1";
 const CART_UPDATED_EVENT = "cd-cart-updated";
+const CUSTOM_ORDER_CONTEXT = {
+  productName: "Custom Order",
+  productUrl: "https://creativedimensionslb.com",
+};
 
 function parseCartCount(raw: string | null) {
   if (!raw) return 0;
@@ -118,14 +122,23 @@ export default function Navbar() {
     };
   }, []);
 
+  useEffect(() => {
+    // Wait for modal listeners and the App Router's history integration to mount.
+    const timer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("custom-order") !== "1") return;
+
+      openCustomRequest(CUSTOM_ORDER_CONTEXT);
+      url.searchParams.delete("custom-order");
+      window.history.replaceState(null, "", url);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
     <>
       {/* Hidden instance used by menu shortcuts */}
-      <CustomRequestModal
-        hideButton
-        productName="Custom Order"
-        productUrl="https://creativedimensionslb.com"
-      />
+      <CustomRequestModal hideButton {...CUSTOM_ORDER_CONTEXT} />
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
       {/* PC Nav */}
       <nav
@@ -174,12 +187,7 @@ export default function Navbar() {
 
             <button
               type="button"
-              onClick={() =>
-                openCustomRequest({
-                  productName: "Custom Order",
-                  productUrl: "https://creativedimensionslb.com",
-                })
-              }
+              onClick={() => openCustomRequest(CUSTOM_ORDER_CONTEXT)}
               className="rounded-xl bg-[#FF8B64] px-4 py-2 font-semibold text-[#0D0D0D] hover:bg-[#ffa282] transition"
             >
               Get a Quote
@@ -309,10 +317,7 @@ function MobileMenuContent({
         type="button"
         onClick={() => {
           onClose?.();
-          openCustomRequest({
-            productName: "Custom Order",
-            productUrl: "https://creativedimensionslb.com",
-          });
+          openCustomRequest(CUSTOM_ORDER_CONTEXT);
         }}
         className="w-full rounded-2xl bg-[#FF8B64] px-5 py-3.5 text-center text-base font-bold text-[#0D0D0D] hover:bg-[#ffa282] transition active:scale-[0.99]"
       >
@@ -531,10 +536,7 @@ function AuthButtons({ onSignIn }: { onSignIn: () => void }) {
                 role="menuitem"
                 onClick={() => {
                   close();
-                  openCustomRequest({
-                    productName: "Custom Order",
-                    productUrl: "https://creativedimensionslb.com",
-                  });
+                  openCustomRequest(CUSTOM_ORDER_CONTEXT);
                 }}
                 className={item}
               >
