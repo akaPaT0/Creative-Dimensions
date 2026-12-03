@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { broadcast, prepareBroadcast, prepareTest } from "@/app/lib/notify";
+import { adminOrderNotice } from "@/app/lib/notify/admin-orders";
 import { parseAnnouncement, type Announcement } from "@/app/lib/notify/contract";
 import { notificationBody, notificationError, notificationUnavailable } from "@/app/lib/notify/http";
 import { enforceRateLimits } from "@/app/lib/security/rate-limiter";
@@ -59,9 +60,21 @@ export async function POST(req: Request) {
   try {
     const auth = await requireSupabaseAdmin(req);
     if ("response" in auth) return auth.response;
+    const testMode = new URL(req.url).searchParams.get("test");
+    if (testMode === "admin-order") {
+      const quota = await enforceRateLimits(["notify-admin-test", auth.userId, 10, 60]);
+      if (quota) return quota;
+      if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
+        return notificationError(503, "Android push isn’t configured on this deployment.");
+      }
+      const job = await prepareTest(auth.userId, adminOrderNotice(), "android");
+      const counts = await job.send();
+      return json({ device_count: job.device_count, ...counts });
+    }
+    if (testMode !== null && testMode !== "1") return notificationError(400, "Invalid test mode.");
     const notice = parseAnnouncement(await notificationBody(req));
     if (!notice) return notificationError(400, "Invalid notification title, message, link, image or audience.");
-    if (new URL(req.url).searchParams.get("test") === "1") return await test(auth.userId, notice);
+    if (testMode === "1") return await test(auth.userId, notice);
 
     const quota = await enforceRateLimits(["notify-admin-send", auth.userId, 5, 60]);
     if (quota) return quota;
