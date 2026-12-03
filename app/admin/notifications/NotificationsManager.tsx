@@ -16,8 +16,9 @@ export default function NotificationsManager({ products }: { products: { id: str
   const [draft, setDraft] = useState<Announcement>(initial);
   const [history, setHistory] = useState<Broadcast[] | null>(null);
   const [historyError, setHistoryError] = useState("");
-  const [busy, setBusy] = useState<"test" | "send" | null>(null);
+  const [busy, setBusy] = useState<"test" | "send" | "order-test" | null>(null);
   const [confirmation, setConfirmation] = useState(false);
+  const [orderTestFeedback, setOrderTestFeedback] = useState<{ text: string; error: boolean } | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; error: boolean } | null>(null);
   const [brokenImage, setBrokenImage] = useState("");
   const current = parseAnnouncement(draft);
@@ -83,6 +84,29 @@ export default function NotificationsManager({ products }: { products: { id: str
     }
   }
 
+  async function testAdminOrder() {
+    if (busy) return;
+    setBusy("order-test");
+    setOrderTestFeedback(null);
+    try {
+      const res = await authFetch(`${endpoint}?test=admin-order`, { method: "POST" });
+      const data: { error?: string; device_count: number; sent_count: number } = await res.json();
+      if (!res.ok) throw new Error(data.error || "Couldn’t send the test.");
+      if (!data.device_count) {
+        throw new Error("No Android device registered. Open the shop app, sign in as admin, and enable notifications.");
+      }
+      if (!data.sent_count) throw new Error("Android push did not accept the test. Reopen the app and try again.");
+      setOrderTestFeedback({
+        error: false,
+        text: `Android push accepted the test for ${data.sent_count} of ${data.device_count} registered devices. Check your phone.`,
+      });
+    } catch (error) {
+      setOrderTestFeedback({ error: true, text: error instanceof Error ? error.message : "Couldn’t send the test." });
+    } finally {
+      setBusy(null);
+    }
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (confirmation) void send(false);
@@ -91,6 +115,16 @@ export default function NotificationsManager({ products }: { products: { id: str
 
   return (
     <div className="space-y-6">
+      <section className={ui.panelPad} aria-label="Admin order alerts">
+        <h2 className="text-sm font-semibold">Admin order alerts</h2>
+        <p className="mt-2 text-sm text-white/65">
+          Test the order alert on your signed-in Android devices. No order is created and no customers are notified.
+        </p>
+        <button type="button" className={`mt-4 ${ui.btn}`} disabled={Boolean(busy)} onClick={() => void testAdminOrder()}>
+          <Smartphone size={16} aria-hidden="true" /> {busy === "order-test" ? "Sending test…" : "Test Android order alert"}
+        </button>
+        {orderTestFeedback && <p role={orderTestFeedback.error ? "alert" : "status"} className={`mt-4 ${orderTestFeedback.error ? ui.error : ui.success}`}>{orderTestFeedback.text}</p>}
+      </section>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <form onSubmit={submit} className={ui.panelPad}>
           <fieldset disabled={Boolean(busy)} className="grid gap-4 sm:grid-cols-2">

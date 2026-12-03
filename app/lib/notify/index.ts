@@ -50,13 +50,14 @@ async function deliver(
   return counts;
 }
 
-async function deliverToUsers(recipients: Recipient[], notice: Notice) {
+async function deliverToUsers(recipients: Recipient[], notice: Notice, platform?: Platform) {
   for (let offset = 0; offset < recipients.length; offset += FILTER_SIZE) {
     const ids = new Map(recipients.slice(offset, offset + FILTER_SIZE).map((r) => [r.user_id, r.id]));
     let cursor: string | undefined;
     do {
       let query = supabaseAdmin.from(DEVICES).select(DEVICE_FIELDS)
         .in("user_id", [...ids.keys()]).is("disabled_at", null).order("id").limit(BATCH_SIZE);
+      if (platform) query = query.eq("platform", platform);
       if (cursor) query = query.gt("id", cursor);
       const { data, error } = await query.returns<Device[]>();
       if (error) throw error;
@@ -66,11 +67,11 @@ async function deliverToUsers(recipients: Recipient[], notice: Notice) {
   }
 }
 
-export async function notifyUser(userId: string, notice: Notice) {
+export async function notifyUser(userId: string, notice: Notice, platform?: Platform) {
   const { data, error } = await supabaseAdmin.from(INBOX).insert({ ...notice, user_id: userId })
     .select("id,user_id").single<Recipient>();
   if (error) throw error;
-  await deliverToUsers([data], notice);
+  await deliverToUsers([data], notice, platform);
 }
 
 export async function notifyLikers(productId: string, notice: Notice) {
@@ -142,14 +143,16 @@ export async function broadcast(job: Broadcast) {
   }
 }
 
-export async function prepareTest(userId: string, notice: Notice) {
-  const { data, error } = await supabaseAdmin.from(DEVICES).select(DEVICE_FIELDS)
-    .eq("user_id", userId).is("disabled_at", null).order("id").limit(BATCH_SIZE).returns<Device[]>();
+export async function prepareTest(userId: string, notice: Notice, platform?: Platform) {
+  let query = supabaseAdmin.from(DEVICES).select(DEVICE_FIELDS)
+    .eq("user_id", userId).is("disabled_at", null).order("id").limit(BATCH_SIZE);
+  if (platform) query = query.eq("platform", platform);
+  const { data, error } = await query.returns<Device[]>();
   if (error) throw error;
   const id = randomUUID();
   return {
     id, device_count: data.length,
-    send: async () => { await deliver(data, notice, () => id); },
+    send: () => deliver(data, notice, () => id),
   };
 }
 

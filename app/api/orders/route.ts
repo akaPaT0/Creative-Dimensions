@@ -23,6 +23,7 @@ import {
 import { findPriceOption } from "@/app/lib/product-options";
 import { validatePersonalizationText } from "@/app/lib/product-personalization";
 import { analyticsIdsFromRequest, recordOrderPlaced } from "@/app/lib/analytics/server";
+import { notifyShopAdminOfOrder } from "@/app/lib/notify/admin-orders";
 import { slugify } from "@/app/lib/product-url";
 
 type OrderRequestItem = {
@@ -670,6 +671,15 @@ export async function POST(req: Request) {
         }),
       })
     );
+    // A successful checkout gets one alert, even if the client retries with the
+    // same idempotency key. Push must not wait on previews, invoices or Telegram.
+    after(async () => {
+      try {
+        await notifyShopAdminOfOrder(placed.id);
+      } catch {
+        console.error("Order placed but admin notification failed");
+      }
+    });
     after(async () => {
       try {
         await attachPrivatePreviews(placed, items);
