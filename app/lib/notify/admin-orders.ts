@@ -17,7 +17,7 @@ export function adminOrderNotice(orderId?: string): Notice {
   };
 }
 
-export async function notifyShopAdminOfOrder(orderId: string) {
+async function notifyShopAdmin(notice: Notice) {
   // Match the admin page’s pinned and confirmed shop owner, never the buyer’s
   // identity or role claims. Fail closed on previews without that pin as well.
   const adminId = process.env.CD_ADMIN_USER_ID?.trim();
@@ -25,5 +25,20 @@ export async function notifyShopAdminOfOrder(orderId: string) {
   const { data, error } = await supabaseAdmin.auth.admin.getUserById(adminId);
   if (error) throw error;
   if (data.user?.id !== adminId || !isShopAdmin(data.user)) return;
-  await notifyUser(adminId, adminOrderNotice(orderId), "android");
+  await notifyUser(adminId, notice, "android");
+}
+
+export function notifyShopAdminOfOrder(orderId: string) {
+  return notifyShopAdmin(adminOrderNotice(orderId));
+}
+
+export function notifyShopAdminOfQuoteStart() {
+  return notifyShopAdmin({
+    kind: "order", // Use the existing Android transactional channel, not promos.
+    title: "Custom quote started",
+    body: "Someone opened WhatsApp from the quote form. They may not have sent the message.",
+    url: "/admin/analytics",
+    image_url: null,
+    data: { intent: "quote_start" },
+  });
 }
