@@ -1,74 +1,56 @@
 import Link from "next/link";
-import { ArrowRight, House, Layers3, MessageSquareText } from "lucide-react";
-
-const focus =
-  "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange-300";
+import Background from "./components/Background";
+import Footer from "./components/Footer";
+import Navbar from "./components/Navbar";
 
 export default function NotFound() {
   return (
-    <main className="relative flex min-h-[100svh] flex-col overflow-hidden bg-[#0d0d0d] text-white">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_75%_35%,#392019_0%,transparent_52%)]"
-      />
+    <div className="relative flex min-h-screen flex-col text-white selection:bg-[#FF8B64]/30 selection:text-[#FF8B64]">
+      <Background />
+      <Navbar />
 
-      <div className="relative mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 py-7 sm:px-10 sm:py-10">
-        <Link
-          href="/"
-          className={`inline-flex w-fit items-center gap-2.5 rounded-sm text-sm font-semibold ${focus}`}
-        >
-          <Layers3 aria-hidden="true" className="size-5 text-orange-300" />
-          Creative Dimensions
-        </Link>
-
-        <div className="grid flex-1 items-center gap-10 py-12 sm:py-16 lg:grid-cols-[1fr_0.85fr] lg:gap-16">
-          <div className="max-w-xl">
-            <p className="font-mono text-xs font-semibold tracking-[0.2em] text-orange-300">
-              ERROR 404
+      <main className="relative z-10 mx-auto flex w-full max-w-[1440px] flex-1 items-center px-4 pb-8 pt-32 sm:px-6 sm:pt-40 lg:px-10 xl:px-14">
+        <section className="grid w-full items-center gap-6 text-center lg:grid-cols-[1.1fr_1fr] lg:gap-x-14 lg:text-left">
+          <div className="relative">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-8 left-1/2 h-44 w-64 -translate-x-1/2 rounded-full bg-[#FF8B64]/12 blur-3xl lg:left-24"
+            />
+            <p className="relative mb-3 text-xs font-semibold tracking-[0.2em] text-[#FF8B64]">
+              404 <span aria-hidden="true">/</span> PAGE NOT FOUND
             </p>
-            <h1 className="mt-4 text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">
-              This page didn’t make the print.
+            <h1 className="relative text-[clamp(2.75rem,8vw,5.4rem)] font-extrabold leading-[1.08] tracking-tight">
+              This page
+              <span className="mt-1 block bg-gradient-to-r from-[#FF8B64] via-[#ffa282] to-[#ffd0b5] bg-clip-text text-transparent sm:mt-2">
+                isn’t here.
+              </span>
             </h1>
-            <p className="mt-5 max-w-md text-base leading-relaxed text-neutral-300 sm:text-lg">
-              The link may be old, or the page may have moved. Find your next print
-              in the shop, or send us your idea for a custom quote.
-            </p>
+          </div>
 
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <div>
+            <p className="mx-auto max-w-md text-sm leading-relaxed text-white/70 sm:text-base lg:mx-0 lg:text-lg">
+              The link may have changed. Browse the shop for ready-made prints,
+              or send us your idea and we’ll quote it.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3.5 sm:mt-8 sm:gap-4 lg:justify-start">
               <Link
                 href="/shop"
-                className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-orange-300 px-5 text-sm font-bold text-[#17110e] hover:bg-orange-200 ${focus}`}
+                className="inline-flex items-center justify-center rounded-2xl bg-[#FF8B64] px-8 py-3.5 text-sm font-bold text-[#0D0D0D] shadow-lg transition hover:bg-[#ffa282] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF8B64] sm:text-base"
               >
-                Browse the shop <ArrowRight aria-hidden="true" className="size-4" />
+                Browse Shop
               </Link>
               <a
                 href="/custom-order"
-                className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-neutral-500 bg-[#171311] px-5 text-sm font-semibold hover:border-orange-300 ${focus}`}
+                className="inline-flex items-center justify-center rounded-2xl border border-white/15 bg-[#232326] px-8 py-3.5 text-sm font-semibold text-white transition hover:bg-[#2c2c30] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF8B64] sm:text-base"
               >
-                <MessageSquareText aria-hidden="true" className="size-4" />
-                Get a custom quote
+                Get a Quote
               </a>
             </div>
-
-            <Link
-              href="/"
-              className={`mt-6 inline-flex w-fit items-center gap-2 rounded-sm text-sm text-neutral-300 underline-offset-4 hover:text-white hover:underline ${focus}`}
-            >
-              <House aria-hidden="true" className="size-4" /> Back to home
-            </Link>
           </div>
+        </section>
+      </main>
 
-          <div
-            aria-hidden="true"
-            className="relative mx-auto grid min-h-36 w-full max-w-sm place-items-center rounded-3xl border border-[#533328] bg-[#191310] p-8 sm:min-h-56 lg:min-h-80"
-          >
-            <div className="absolute inset-3 rounded-2xl border border-dashed border-[#674336]" />
-            <span className="font-mono text-7xl font-bold leading-none tracking-[-0.1em] text-orange-300/85 sm:text-8xl lg:text-9xl">
-              404
-            </span>
-          </div>
-        </div>
-      </div>
-    </main>
+      <Footer />
+    </div>
   );
 }
