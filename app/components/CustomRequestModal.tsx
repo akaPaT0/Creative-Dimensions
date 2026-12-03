@@ -76,7 +76,7 @@ export default function CustomRequestModal({
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // Bot check, only needed when files are uploaded to our storage.
+  // Bot check for attachments and private alerts, not for opening WhatsApp.
   const [turnstileToken, setTurnstileToken] = useState("");
   const [challengeAttempt, setChallengeAttempt] = useState(0);
   const clearTurnstileToken = useCallback(() => setTurnstileToken(""), []);
@@ -124,9 +124,10 @@ export default function CustomRequestModal({
 
     return () => {
       document.body.style.overflow = prev;
+      clearTurnstileToken();
       window.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, clearTurnstileToken]);
 
   // Clear the validation message once the user adds something
   useEffect(() => {
@@ -238,9 +239,7 @@ export default function CustomRequestModal({
       setBusy(true);
       try {
         const fd = new FormData();
-        fd.set("details", details);
-        if (hasProductContext && ctxName) fd.set("productName", ctxName);
-        if (hasProductContext && ctxUrl) fd.set("productUrl", ctxUrl);
+        fd.set("intent", "whatsapp_handoff");
         for (const f of files) fd.append("files", f.file);
         fd.set("turnstileToken", turnstileToken);
 
@@ -265,6 +264,16 @@ export default function CustomRequestModal({
       setBusy(false);
     }
 
+    // No attachments: don't wait for the alert request or block the handoff.
+    // The actual quote text stays in WhatsApp, not in this request.
+    if (!files.length && turnstileToken) {
+      const fd = new FormData();
+      fd.set("intent", "whatsapp_handoff");
+      fd.set("turnstileToken", turnstileToken);
+      void fetch("/api/custom-request", { method: "POST", body: fd, keepalive: true }).catch(() => {});
+      setTurnstileToken("");
+      setChallengeAttempt((n) => n + 1);
+    }
     openWhatsApp(buildMessage(links));
     resetForm();
     setOpen(false);
@@ -486,14 +495,12 @@ export default function CustomRequestModal({
                         : ""}
                     </p>
                   )}
-                  {files.length > 0 && (
-                    <Turnstile
-                      key={challengeAttempt}
-                      action="custom_request"
-                      onVerify={setTurnstileToken}
-                      onExpire={clearTurnstileToken}
-                    />
-                  )}
+                  <Turnstile
+                    key={challengeAttempt}
+                    action="custom_request"
+                    onVerify={setTurnstileToken}
+                    onExpire={clearTurnstileToken}
+                  />
                 </div>
 
                 {err && (

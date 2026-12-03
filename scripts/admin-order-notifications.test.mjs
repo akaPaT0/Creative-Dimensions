@@ -9,7 +9,7 @@ const adminId = "f71fa8af-3345-4863-b5c6-e9c0cc5bb227";
 const otherId = "375e2b65-5c5f-4a79-815b-ccd54af76e24";
 const orderId = "ORD-77ce049e-53ab-4069-ae09-608982ba225d";
 
-function load(path, modules, env = {}) {
+function load(path, modules, env = {}, globals = {}) {
   const source = readFileSync(new URL(path, import.meta.url), "utf8");
   const result = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
@@ -21,6 +21,7 @@ function load(path, modules, env = {}) {
     process: { env },
     console,
     URL,
+    ...globals,
     require: (id) => {
       assert.ok(Object.hasOwn(required, id), `Unexpected dependency: ${id}`);
       return required[id];
@@ -154,4 +155,79 @@ test("the test endpoint refuses non-admins and never enters the broadcast path",
   assert.equal(tested.length, 0);
   assert.equal((await route.POST(post("admin-order", "mock-admin"))).body.sent_count, 1);
   assert.deepEqual(tested, [[adminId, notice, "android"]]);
+});
+
+test("quote handoff only queues an alert after verification, and caps alerts without blocking the handoff", async () => {
+  const sent = [];
+  const afters = [];
+  const checked = [];
+  const limits = [];
+  const output = (body, { status = 200 } = {}) => ({ body, status });
+  let capQuoteAlerts = false;
+  const route = load("../app/api/custom-request/route.ts", {
+    "node:crypto": { randomBytes: () => { throw new Error("Unexpected file write"); } },
+    "next/server": { after: (fn) => afters.push(fn), NextResponse: { json: output } },
+    "@/app/lib/supabase/customer-files": {},
+    "@/app/lib/supabase/admin": {},
+    "@/app/lib/security/request-body": { readBoundedBody: (req) => req.arrayBuffer() },
+    "@/app/lib/security/rate-limiter": {
+      getClientIp: () => "192.0.2.12",
+      enforceRateLimits: async (...rules) => {
+        limits.push(...rules);
+        return capQuoteAlerts && rules.some(([scope]) => scope === "quote:alert-hourly")
+          ? output({ error: "Limited" }, { status: 429 }) : null;
+      },
+    },
+    "@/app/lib/security/turnstile": {
+      verifyTurnstileToken: async (token, ip, action) => {
+        checked.push({ token, ip, action });
+        return { success: token === "verified-once" };
+      },
+    },
+    "@/app/lib/notify/admin-orders": { notifyShopAdminOfQuoteStart: async () => sent.push("quote") },
+  }, { NODE_ENV: "production", TURNSTILE_SECRET_KEY: "synthetic-config" }, { File, Response });
+  const create = (intent, token, origin = "https://shop.example") => {
+    const fd = new FormData();
+    if (intent) fd.set("intent", intent);
+    if (token) fd.set("turnstileToken", token);
+    return new Request("https://shop.example/api/custom-request", {
+      method: "POST", headers: { origin }, body: fd,
+    });
+  };
+  assert.equal((await route.POST(create("", ""))).status, 200);
+  assert.equal((await route.POST(create("whatsapp_handoff", "verified-once", "https://unrelated.example"))).status, 403);
+  assert.equal((await route.POST(create("whatsapp_handoff", "bad"))).status, 403);
+  assert.deepEqual(checked, [{ token: "bad", ip: "192.0.2.12", action: "custom_request" }]);
+  assert.equal(afters.length, 0);
+
+  assert.equal((await route.POST(create("whatsapp_handoff", "verified-once"))).status, 204);
+  assert.equal(sent.length, 0);
+  await afters.shift()();
+  assert.deepEqual(sent, ["quote"]);
+  assert.ok(limits.some(([scope, , cap]) => scope === "quote:alert-per-ip" && cap === 3));
+  assert.ok(limits.some(([scope, , cap]) => scope === "quote:alert-hourly" && cap === 30));
+
+  capQuoteAlerts = true;
+  assert.equal((await route.POST(create("whatsapp_handoff", "verified-once"))).status, 204);
+  await afters.shift()();
+  assert.deepEqual(sent, ["quote"]);
+});
+
+test("quote notification is private, has no quote content and does not claim WhatsApp received it", async () => {
+  const notices = [];
+  const alerts = load("../app/lib/notify/admin-orders.ts", {
+    "@/app/lib/supabase/auth-server": { isShopAdmin: () => true },
+    "@/app/lib/supabase/admin": { supabaseAdmin: { auth: { admin: {
+      getUserById: async () => ({ data: { user: { id: adminId } }, error: null }),
+    } } } },
+    "./index": { notifyUser: async (...args) => notices.push(args) },
+  }, { CD_ADMIN_USER_ID: adminId });
+  await alerts.notifyShopAdminOfQuoteStart();
+  const [recipient, notice, platform] = notices[0];
+  assert.equal(recipient, adminId);
+  assert.equal(platform, "android");
+  assert.equal(notice.title, "Custom quote started");
+  assert.match(notice.body, /may not have sent/);
+  assert.equal(notice.url, "/admin/analytics");
+  assert.deepEqual(JSON.parse(JSON.stringify(notice.data)), { intent: "quote_start" });
 });

@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { ATTACHMENT_LIFETIME_SECONDS, CUSTOMER_FILES_BUCKET, signCustomerFile, storeCustomerFile } from "@/app/lib/supabase/customer-files";
 import { supabaseAdmin } from "@/app/lib/supabase/admin";
 import { readBoundedBody } from "@/app/lib/security/request-body";
 import { enforceRateLimits, getClientIp } from "@/app/lib/security/rate-limiter";
 import { verifyTurnstileToken } from "@/app/lib/security/turnstile";
+
+import { notifyShopAdminOfQuoteStart } from "@/app/lib/notify/admin-orders";
 
 export const runtime = "nodejs";
 
@@ -60,6 +62,21 @@ function contentMatches(kind: Kind, bytes: Uint8Array) {
   return true;
 }
 
+function queueQuoteAlert(ip: string) {
+  after(async () => {
+    try {
+      // Limit alert noise independently: these caps never prevent sending via WhatsApp.
+      const limited = await enforceRateLimits(
+        ["quote:alert-per-ip", ip, 3, 600],
+        ["quote:alert-hourly", "shop", 30, 3600],
+      );
+      if (!limited) await notifyShopAdminOfQuoteStart();
+    } catch {
+      console.error("Custom quote started but admin notification failed");
+    }
+  });
+}
+
 export async function POST(req: Request) {
   const storedPaths: string[] = [];
   try {
@@ -75,7 +92,11 @@ export async function POST(req: Request) {
     if (!fd) return json({ error: "Invalid upload" }, 400);
 
     const files = fd.getAll("files").filter((entry): entry is File => entry instanceof File && entry.size > 0);
-    if (!files.length) return json({ urls: [] });
+    const handoff = fd.get("intent") === "whatsapp_handoff";
+    if (!files.length && !handoff) return json({ urls: [] });
+    if (handoff && req.headers.get("origin") !== new URL(req.url).origin) {
+      return json({ error: "Forbidden" }, 403);
+    }
     if (files.reduce((sum, file) => sum + file.size, 0) > MAX_FILE_BYTES) {
       return json({ error: "Attachments must total 4 MB or less" }, 413);
     }
@@ -89,9 +110,14 @@ export async function POST(req: Request) {
     if (production && (!turnstileSecret || /^[123]x0+AA$/.test(turnstileSecret))) {
       return json({ error: "Uploads are temporarily unavailable" }, 503);
     }
-    if (turnstileSecret || turnstileToken) {
+    if (handoff || turnstileSecret || turnstileToken) {
       const check = await verifyTurnstileToken(turnstileToken, ip, "custom_request");
       if (!check.success) return json({ error: check.error || "Security check failed" }, 403);
+    }
+
+    if (!files.length) {
+      queueQuoteAlert(ip);
+      return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
     }
 
     // Check every file before storing any of them.
@@ -125,6 +151,7 @@ export async function POST(req: Request) {
       urls.push(url);
     }
 
+    if (handoff) queueQuoteAlert(ip);
     return NextResponse.json({ urls }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     if (storedPaths.length) {

@@ -11,6 +11,7 @@ type Overview = {
     newVisitors: number;
     returningVisitors: number;
     orders: number;
+    quoteStarts: number;
     orderedSessions: number;
     conversion: number;
     revenueUSD: number;
@@ -43,6 +44,9 @@ export default function OverviewSection({ query, reload }: { query: string; relo
               { label: "Bot sessions", value: fmt.n(d.totals.botSessions) },
             ]}
           />
+          <Panel title="Quote starts" note="Taps that open WhatsApp from the quote form, not messages sent.">
+            <p className="pb-3 text-2xl font-semibold">{fmt.n(d.totals.quoteStarts)}</p>
+          </Panel>
           <Truncated show={d.truncated} />
 
           <Panel title="Visitors per day" note="People, not bots. Hover a bar for the numbers.">
