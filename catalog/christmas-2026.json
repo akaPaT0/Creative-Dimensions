@@ -31,10 +31,10 @@
     {
       "SKU": "CH003",
       "Name": "Personalised Photo Ornament",
-      "slug": "photo-ornament",
+      "slug": "personalised-photo-ornament",
       "category": "christmas",
       "subCategory": "ornaments",
-      "priceUSD": 5,
+      "priceUSD": 6,
       "description": "A round photo ornament that turns a portrait into a decorative Christmas keepsake. Use the custom request button to discuss your photo. The image shows an illuminated example; lighting accessories are not specified.",
       "images": "[\"https://ypevaawhxhupjxjgkwdp.supabase.co/storage/v1/object/public/product_images/christmas/photo-ornament-001.webp\"]",
       "isNew": true,

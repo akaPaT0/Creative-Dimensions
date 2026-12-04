@@ -132,7 +132,7 @@ export function buildProductJsonLd(p: Product, category: string) {
               "@type": "OfferShippingDetails",
               shippingRate: {
                 "@type": "MonetaryAmount",
-                value: "3.00",
+                value: "5.00",
                 currency: "USD",
               },
               shippingDestination: {
@@ -154,8 +154,8 @@ export function buildProductJsonLd(p: Product, category: string) {
                 },
                 handlingTime: {
                   "@type": "QuantitativeValue",
-                  minValue: 0,
-                  maxValue: 1,
+                  minValue: 1,
+                  maxValue: 7,
                   unitCode: "DAY",
                 },
                 transitTime: {

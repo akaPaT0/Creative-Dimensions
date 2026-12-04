@@ -1,7 +1,7 @@
 import { serializeJsonLd } from "@/app/lib/security/json-ld";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { permanentRedirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { ChevronRight, Truck } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -61,12 +61,7 @@ export async function productMetadata(
 ): Promise<Metadata> {
   const { slug } = await params;
   const p = findProduct(await getProducts(), category, slugify(slug));
-  if (!p) {
-    return {
-      title: "Product Not Found | Creative Dimensions",
-      robots: { index: false, follow: false },
-    };
-  }
+  if (!p) notFound();
   return buildProductMetadata(p, category);
 }
 
@@ -128,23 +123,7 @@ export default async function ProductPage({
     </div>
   );
 
-  if (!p) {
-    return shell(
-      <>
-        <Breadcrumb category={category} />
-        <div className="mt-6 rounded-3xl border border-dashed border-white/15 bg-white/[0.02] px-6 py-12 text-center">
-          <p className="text-lg font-semibold">We couldn&rsquo;t find that product.</p>
-          <p className="mt-1 text-sm text-white/55">It may have been renamed or removed.</p>
-          <Link
-            href={`/shop/${category}`}
-            className="mt-5 inline-flex rounded-2xl border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold hover:bg-white/10 transition"
-          >
-            Browse {CATEGORY_NAMES[category] ?? "the shop"}
-          </Link>
-        </div>
-      </>
-    );
-  }
+  if (!p) notFound();
 
   if (rawSlug !== slugify(p.slug)) permanentRedirect(getProductPath(p));
 

@@ -84,6 +84,11 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/custom-order", destination: "/?custom-order=1", permanent: false },
+      {
+        source: "/shop/christmas/photo-ornament",
+        destination: "/shop/christmas/personalised-photo-ornament",
+        permanent: true,
+      },
     ];
   },
   async headers() {

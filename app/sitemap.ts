@@ -12,88 +12,75 @@ const PRODUCT_CATEGORIES = new Set([
   "fanboys",
 ]);
 
-export const revalidate = 3600;
+// Generate the sitemap from the current catalog rather than serving a cached
+// XML snapshot. getProducts keeps its existing short-lived data cache.
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
-
   // Core Pages
   const coreRoutes: MetadataRoute.Sitemap = [
     {
       url: `${SITE_URL}/shop/christmas`,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 0.85,
     },
     {
       url: `${SITE_URL}/shop/halloween`,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 0.85,
     },
     {
       url: `${SITE_URL}/`,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 1.0,
     },
     {
       url: `${SITE_URL}/shop`,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 0.95,
     },
     {
       url: `${SITE_URL}/shop/keychains`,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 0.85,
     },
     {
       url: `${SITE_URL}/shop/accessories`,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 0.85,
     },
     {
       url: `${SITE_URL}/shop/desk-add-ons`,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 0.85,
     },
     {
       url: `${SITE_URL}/shop/fanboys`,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 0.85,
     },
     {
       url: `${SITE_URL}/shop/new-arrivals`,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 0.85,
     },
     {
       url: `${SITE_URL}/shop/tools`,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 0.8,
     },
     {
       url: `${SITE_URL}/reviews`,
-      lastModified: now,
       changeFrequency: "weekly",
       priority: 0.7,
     },
     {
       url: `${SITE_URL}/about`,
-      lastModified: now,
       changeFrequency: "monthly",
       priority: 0.7,
     },
     {
       url: `${SITE_URL}/contact`,
-      lastModified: now,
       changeFrequency: "monthly",
       priority: 0.7,
     },
@@ -109,7 +96,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
       return {
         url: `${SITE_URL}/shop/${encodeURIComponent(p.category)}/${encodeURIComponent(cleanSlug)}`,
-        lastModified: now,
         changeFrequency: "weekly" as const,
         priority: 0.8,
         images: images.length ? images : undefined,
