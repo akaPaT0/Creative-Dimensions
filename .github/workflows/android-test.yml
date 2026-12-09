@@ -50,3 +50,22 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         working-directory: source/android
         run: bash gradlew -Pandroid.builder.sdkDownload=false :app:lintDebug
+      - name: Compare lint errors with pinned beta
+        if: ${{ failure() && steps.ready.outcome == 'success' }}
+        run: |
+          test -s source/android/app/build/reports/lint-results-debug.xml
+          cp source/android/app/build/reports/lint-results-debug.xml /tmp/patched-lint.xml
+          git -C source apply -R ../customer.patch
+          cd source/android
+          bash gradlew -Pandroid.builder.sdkDownload=false :app:lintDebug || test -s app/build/reports/lint-results-debug.xml
+          python - <<'PY'
+          import collections, xml.etree.ElementTree as ET
+          def errors(path):
+              return collections.Counter((i.get("id"), i.find("location").get("file"), i.get("message"))
+                  for i in ET.parse(path).findall("issue") if i.get("severity") in ("Error", "Fatal"))
+          base = errors("app/build/reports/lint-results-debug.xml")
+          patched = errors("/tmp/patched-lint.xml")
+          print("BASE ERRORS", base)
+          print("PATCHED ERRORS", patched)
+          print("ADDED ERRORS", patched - base)
+          PY
