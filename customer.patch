@@ -1,0 +1,501 @@
+diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts
+index 2f0b70e..951b18b 100644
+--- a/android/app/build.gradle.kts
++++ b/android/app/build.gradle.kts
+@@ -62,6 +62,7 @@ androidComponents.onVariants { variant ->
+ }
+ 
+ dependencies {
++    implementation("org.jsoup:jsoup:1.18.3")
+     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+     implementation("com.google.firebase:firebase-messaging")
+     implementation(platform("androidx.compose:compose-bom:2025.10.00"))
+diff --git a/android/app/src/main/java/com/creativedimensionslb/shop/AccountUi.kt b/android/app/src/main/java/com/creativedimensionslb/shop/AccountUi.kt
+index 4f495c1..574b0a0 100644
+--- a/android/app/src/main/java/com/creativedimensionslb/shop/AccountUi.kt
++++ b/android/app/src/main/java/com/creativedimensionslb/shop/AccountUi.kt
+@@ -87,8 +87,8 @@ private val PASSWORD_RULES = listOf<Pair<String, (String) -> Boolean>>(
+ )
+ 
+ @Composable
+-internal fun SignInSheet(account: ShopAccount, reason: String?, googleError: String?, linkMessage: String?, linkEmail: String,
+-    onGoogle: () -> Unit, onSignedIn: (Session) -> Unit, onForgot: () -> Unit, onDismiss: () -> Unit) {
++internal fun SignInSheet(account: ShopAccount, reason: String?, googleStage: String?, googleError: String?, linkMessage: String?, linkEmail: String,
++    onGoogle: () -> Unit, onBrowserGoogle: () -> Unit, onSignedIn: (Session) -> Unit, onForgot: () -> Unit, onDismiss: () -> Unit) {
+     val scope = rememberCoroutineScope()
+     var creating by rememberSaveable { mutableStateOf(false) }
+     var email by rememberSaveable { mutableStateOf(linkEmail) }
+@@ -142,8 +142,9 @@ internal fun SignInSheet(account: ShopAccount, reason: String?, googleError: Str
+         }
+     }
+ 
+-    SiteSheet(onDismiss) {
+-        SheetHeader(if (creating) "Create your account" else "Welcome back", "One account for the app and the website.", null, onDismiss)
++    val dismiss = { if (googleStage == null) onDismiss() }
++    SiteSheet(dismiss) {
++        SheetHeader(if (creating) "Create your account" else "Welcome back", "One account for the app and the website.", null, dismiss)
+         if (sentTo != null) {
+             Column(Modifier.padding(20.dp)) {
+                 Box(Modifier.size(56.dp).clip(CircleShape).background(CD.Clay.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
+@@ -176,6 +177,19 @@ internal fun SignInSheet(account: ShopAccount, reason: String?, googleError: Str
+             }
+             linkMessage?.let { ErrorBox(it) }
+             reason?.let { Text(it, color = CD.w(.7f), fontSize = 14.sp, lineHeight = 20.sp) }
++            Image(painterResource(R.drawable.sign_in_with_google), "Continue with Google",
++                Modifier.align(Alignment.CenterHorizontally).size(width = 216.dp, height = 48.dp).clip(RoundedCornerShape(6.dp))
++                    .press({ if (!busy) onGoogle() }))
++            googleStage?.let { Text(it, color = CD.Clay, fontSize = 14.sp) }
++            googleError?.let {
++                ErrorBox(it)
++                SecondaryButton("Use Google in a browser", Modifier.fillMaxWidth(), onClick = { if (!busy && googleStage == null) onBrowserGoogle() })
++            }
++            Row(verticalAlignment = Alignment.CenterVertically) {
++                Box(Modifier.weight(1f).height(1.dp).background(CD.w(.1f)))
++                Text("or", Modifier.padding(horizontal = 12.dp), color = CD.w(.45f), fontSize = 12.sp)
++                Box(Modifier.weight(1f).height(1.dp).background(CD.w(.1f)))
++            }
+             Column { FieldLabel("Email"); SheetInput(email, { email = it.take(254); error = null }, "you@example.com", keyboard = KeyboardType.Email) }
+             Column {
+                 FieldLabel("Password")
+@@ -192,7 +206,7 @@ internal fun SignInSheet(account: ShopAccount, reason: String?, googleError: Str
+                             Text(label, Modifier.padding(start = 8.dp), color = if (met) CD.w(.85f) else CD.w(.5f), fontSize = 13.sp)
+                         }
+                     }
+-                } else Text("Forgot password?", Modifier.padding(top = 8.dp).press(onForgot), color = CD.Clay, fontSize = 13.sp,
++                } else Text("Reset password on the website", Modifier.padding(top = 8.dp).press({ if (!busy && googleStage == null) onForgot() }), color = CD.Clay, fontSize = 13.sp,
+                     fontWeight = FontWeight.Medium)
+             }
+             notice?.let { Text(it, color = CD.Clay, fontSize = 13.sp, lineHeight = 18.sp) }
+@@ -209,16 +223,7 @@ internal fun SignInSheet(account: ShopAccount, reason: String?, googleError: Str
+                     }
+                 }
+             }
+-            BusyButton(if (creating) "Create account" else "Sign in", busy, Modifier.fillMaxWidth().padding(top = 4.dp)) { submit() }
+-            Row(verticalAlignment = Alignment.CenterVertically) {
+-                Box(Modifier.weight(1f).height(1.dp).background(CD.w(.1f)))
+-                Text("or", Modifier.padding(horizontal = 12.dp), color = CD.w(.45f), fontSize = 12.sp)
+-                Box(Modifier.weight(1f).height(1.dp).background(CD.w(.1f)))
+-            }
+-            Image(painterResource(R.drawable.sign_in_with_google), "Continue with Google",
+-                Modifier.align(Alignment.CenterHorizontally).size(width = 216.dp, height = 48.dp).clip(RoundedCornerShape(6.dp))
+-                    .press({ if (!busy) onGoogle() }))
+-            googleError?.let { ErrorBox(it) }
++            BusyButton(if (creating) "Create account" else "Sign in", busy, Modifier.fillMaxWidth().padding(top = 4.dp)) { if (googleStage == null) submit() }
+         }
+     }
+ }
+@@ -292,10 +297,14 @@ internal fun AddressSheet(account: ShopAccount, initial: Address, onSaved: (Addr
+ 
+ // ── Checkout ───────────────────────────────────────────────────────────────────────────
+ 
++private data class CheckoutReceipt(
++    val id: String, val number: String, val invoiceNumber: String, val totalCents: Long,
++) : java.io.Serializable
++
+ @Composable
+ internal fun CheckoutSheet(
+     account: ShopAccount, signedIn: Boolean, lines: List<CartLine>, products: List<Product>,
+-    onSignIn: () -> Unit, onWhatsApp: (String) -> Boolean, onPlaced: (Order) -> Unit, onOpenOrder: (Order) -> Unit,
++    onSignIn: () -> Unit, onWhatsApp: (String) -> Boolean, onPlaced: (Order) -> Unit, onOpenOrder: (String) -> Unit,
+     onEnableUpdates: (() -> Unit)?, onSessionEnded: () -> Unit, onDismiss: () -> Unit,
+ ) {
+     val scope = rememberCoroutineScope()
+@@ -311,11 +320,11 @@ internal fun CheckoutSheet(
+     var checkingPromo by remember { mutableStateOf(false) }
+     var placing by remember { mutableStateOf(false) }
+     var error by remember { mutableStateOf<String?>(null) }
+-    var placed by remember { mutableStateOf<Order?>(null) }
++    var placed by rememberSaveable { mutableStateOf<CheckoutReceipt?>(null) }
+     var reload by remember { mutableIntStateOf(0) }
+ 
+     LaunchedEffect(signedIn, reload) {
+-        if (!signedIn) return@LaunchedEffect
++        if (!signedIn || placed != null) return@LaunchedEffect
+         loadError = null
+         try {
+             val list = account.addresses()
+@@ -352,7 +361,7 @@ internal fun CheckoutSheet(
+                 }
+                 if (onEnableUpdates != null) SecondaryButton("Get updates about this order?", Modifier.fillMaxWidth().padding(top = 16.dp),
+                     onClick = onEnableUpdates)
+-                PrimaryButton("Track order", Modifier.fillMaxWidth().padding(top = 20.dp)) { onOpenOrder(done) }
++                PrimaryButton("Track order", Modifier.fillMaxWidth().padding(top = 20.dp)) { onOpenOrder(done.id) }
+                 SecondaryButton("Keep shopping", Modifier.fillMaxWidth().padding(top = 10.dp), fill = CD.w(.06f), onClick = onDismiss)
+             }
+             return@SiteSheet
+@@ -470,7 +479,7 @@ internal fun CheckoutSheet(
+                 scope.launch {
+                     try {
+                         val order = account.placeOrder(lines, products, selected, promo?.code.orEmpty(), total)
+-                        placed = order
++                        placed = CheckoutReceipt(order.id, order.number, order.invoiceNumber, order.totalCents)
+                         onPlaced(order)
+                     } catch (e: CancellationException) { throw e } catch (e: PriceChanged) {
+                         confirmedTotal = e.totalCents
+diff --git a/android/app/src/main/java/com/creativedimensionslb/shop/App.kt b/android/app/src/main/java/com/creativedimensionslb/shop/App.kt
+index 91892e5..61907f6 100644
+--- a/android/app/src/main/java/com/creativedimensionslb/shop/App.kt
++++ b/android/app/src/main/java/com/creativedimensionslb/shop/App.kt
+@@ -96,11 +96,11 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
+     var cart by remember { mutableStateOf(data.cartLines()) }
+     var likes by remember { mutableStateOf(data.likes()) }
+     var quote by remember { mutableStateOf<Pair<String?, String?>?>(null) }
+-    var checkout by remember { mutableStateOf(false) }
+-    var signIn by remember { mutableStateOf(false) }
+-    var signInReason by remember { mutableStateOf<String?>(null) }
++    var checkout by rememberSaveable { mutableStateOf(false) }
++    var signIn by rememberSaveable { mutableStateOf(false) }
++    var signInReason by rememberSaveable { mutableStateOf<String?>(null) }
+     var checkoutAfterSignIn by rememberSaveable { mutableStateOf(false) }
+-    var googleError by remember { mutableStateOf<String?>(null) }
++    var googleError by rememberSaveable { mutableStateOf<String?>(null) }
+     /** Why an email link that opened the app couldn't sign in, shown at the top of the sign-in sheet. */
+     var linkProblem by remember { mutableStateOf<LinkProblem?>(null) }
+     var googleBusy by remember { mutableStateOf(false) }
+@@ -113,11 +113,10 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
+     val pushRevision by ShopMessagingService.revision.collectAsState()
+     val notificationsAllowed = activity?.notificationsAllowed == true
+     var promos by remember { mutableStateOf(Push.promos(context)) }
+-    var pendingOrder by rememberSaveable { mutableStateOf<String?>(null) }
+     var pendingRead by rememberSaveable { mutableStateOf<String?>(null) }
+     var orders by remember { mutableStateOf<List<Order>?>(null) }
+     var ordersError by remember { mutableStateOf<String?>(null) }
+-    var ordersLoad by remember { mutableIntStateOf(0) }
++    var ordersLoad by rememberSaveable { mutableIntStateOf(0) }
+     var toast by remember { mutableStateOf<String?>(null) }
+     var handledShortcut by remember { mutableIntStateOf(0) }
+     var handledShopLink by remember { mutableIntStateOf(0) }
+@@ -172,15 +171,17 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
+         isAdmin = admin
+         if (isAdmin) AdminAlerts.schedule(context) else AdminAlerts.cancel(context)
+     }
++    fun finishSignIn(s: Session) {
++        session = s; signIn = false; orders = null; googleError = null; linkProblem = null
++        toast = "Signed in"
++        if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
++    }
+     LaunchedEffect(authEvent) {
+         val uri = authReturn ?: return@LaunchedEffect
+         if (authEvent == 0) return@LaunchedEffect
+         googleStage = "Signing you in…"
+         try {
+-            session = account.finishAuthLink(uri)
+-            signIn = false; orders = null; googleError = null; linkProblem = null
+-            toast = "Signed in"
+-            if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
++            finishSignIn(account.finishAuthLink(uri))
+         } catch (e: CancellationException) { throw e } catch (e: LinkProblem) {
+             // A link that can't sign in changes nothing: a signed-in customer stays signed in.
+             if (session != null) toast = "That link can’t be used. You’re still signed in."
+@@ -220,6 +221,7 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
+         when {
+             t == "shop" -> go(Tab.Shop)
+             t == "quote" -> quote = null to null
++            t in setOf("reviews", "terms", "privacy") -> push(Page(t))
+             t == "about" -> push(Page("about"))
+             t == "contact" -> push(Page("contact"))
+             t.startsWith("cat:") -> push(Page("category", t.removePrefix("cat:")))
+@@ -227,45 +229,27 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
+             t.startsWith("link:") -> openContactLink(context, Uri.parse(t.removePrefix("link:")))
+         }
+     }
+-    fun googleSignedIn(s: Session) {
+-        session = s; signIn = false; orders = null; googleError = null
+-        toast = "Signed in"
+-        if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
+-    }
+-    /**
+-     * Android's own Google account sheet. [thenSheet]: show the email sign-in sheet if the customer closes Google's
+-     * sheet or no Google account is available. [browserFallback]: use the browser flow when the sheet can't open.
+-     */
+-    fun googleSignIn(browserFallback: Boolean, explicit: Boolean = browserFallback, thenSheet: Boolean = false) {
++    fun googleSignIn() {
+         if (googleBusy) return
+-        googleBusy = true; googleError = null
+-        // A tap gets instant feedback; the automatic prompt stays quiet until an account is picked.
+-        if (explicit) googleStage = "Opening Google…"
++        googleBusy = true
++        googleError = null
++        googleStage = "Opening Google…"
+         scope.launch {
+             try {
+-                val pick = pickGoogleAccount(context, explicit = explicit)
+-                if (pick is GooglePick.Picked) googleStage = "Signing you in…" else googleStage = null
+-                when (pick) {
+-                    is GooglePick.Picked -> googleSignedIn(account.signInWithGoogle(pick.idToken, pick.rawNonce))
+-                    GooglePick.Cancelled -> if (thenSheet) signIn = true
+-                    GooglePick.Unavailable -> when {
+-                        thenSheet -> signIn = true
+-                        browserFallback && !openLink(context, Uri.parse(account.googleSignInUrl())) ->
+-                            googleError = "Couldn’t open Google sign-in. Install or enable a browser."
++                when (val pick = pickGoogleAccount(context, explicit = true)) {
++                    is GooglePick.Picked -> {
++                        googleStage = "Signing you in…"
++                        finishSignIn(account.signInWithGoogle(pick.idToken, pick.rawNonce))
+                     }
++                    GooglePick.Cancelled -> Unit
++                    GooglePick.Unavailable -> googleError = "The Google account chooser is unavailable on this device."
+                 }
+-            } catch (e: CancellationException) { throw e } catch (e: ShopError) {
+-                googleError = e.message
+-                if (thenSheet) signIn = true
+-                else if (browserFallback && !openLink(context, Uri.parse(account.googleSignInUrl())))
+-                    googleError = "Couldn’t open Google sign-in. Install or enable a browser."
+-            } catch (e: Exception) {
+-                googleError = "Google sign-in didn’t work. Please try again."
+-                if (thenSheet || browserFallback) signIn = true
+-            } finally { googleBusy = false; googleStage = null }
++            } catch (e: CancellationException) { throw e }
++            catch (e: ShopError) { googleError = e.message }
++            catch (e: Exception) { googleError = "Google sign-in didn’t work. Please try again." }
++            finally { googleBusy = false; googleStage = null }
+         }
+     }
+-    /** Google's chooser first, on its own; the email sheet only appears if they close it. */
+     fun askSignIn(reason: String? = null) {
+         signInReason = reason
+         signIn = true
+@@ -274,7 +258,11 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
+         session = null; orders = null; checkout = false
+         askSignIn("Your session ended. Please sign in again.")
+     }
+-    fun openOrders() { if (session == null) askSignIn("Sign in to see your orders.") else { push(Page("orders")); ordersLoad++ } }
++    fun openOrders() {
++        push(Page("orders"))
++        ordersLoad++
++        if (session == null) askSignIn("Sign in to see your orders.")
++    }
+     fun whatsapp(text: String) = openContactLink(context, Uri.parse(WHATSAPP).buildUpon().appendQueryParameter("text", text).build())
+     fun openNotification(target: NotificationTarget) {
+         scope.launch { inbox.markRead(target.id) }
+@@ -283,16 +271,17 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
+         val parts = uri?.pathSegments.orEmpty()
+         val orderId = parts.getOrNull(1)?.takeIf { it.length <= 128 && it.all { c -> c.isLetterOrDigit() || c == '-' || c == '_' } }
+         val link = uri?.let { ShopLink.from(it) }
+-        pendingOrder = null
+         pendingRead = null
+         when {
+             parts.firstOrNull() == "orders" && parts.size == 2 && orderId != null -> {
++                go(Tab.Account)
++                push(Page("orders"))
++                push(Page("order", orderId))
++                ordersLoad++
+                 if (session == null) {
+-                    go(Tab.Account)
+                     askSignIn("Sign in to see your order.")
+                     pendingRead = target.id
+                 }
+-                pendingOrder = orderId
+             }
+             link != null -> showShopLink(link)
+             path == null || path == "/" -> go(Tab.Home)
+@@ -308,16 +297,12 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
+         openNotification(target)
+     }
+     LaunchedEffect(notificationOpens) { notificationOpens.collect { handlePushOpen(it) } }
+-    LaunchedEffect(pendingOrder, session?.userId) {
+-        val id = pendingOrder ?: return@LaunchedEffect
+-        if (session == null) return@LaunchedEffect
+-        go(Tab.Account)
+-        push(Page("orders"))
+-        push(Page("order", id))
+-        ordersLoad++
+-        pendingRead?.let { notificationId -> scope.launch { inbox.markRead(notificationId) } }
+-        pendingRead = null
+-        pendingOrder = null
++    LaunchedEffect(pendingRead, session?.userId) {
++        val id = pendingRead ?: return@LaunchedEffect
++        if (session != null) {
++            inbox.markRead(id)
++            pendingRead = null
++        }
+     }
+ 
+     val actions = remember(products, likes, cart) {
+@@ -419,10 +404,13 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
+                             gridFor(p), onShop = { go(Tab.Shop) }, onQuote = { quote = null to null }, onTarget = ::target,
+                             select = { it.id in likes }, labelByCategory = true, emptyTitle = "No favourites yet",
+                             emptyText = "Tap the heart on any print to save it here.")
++                        "reviews", "terms", "privacy" -> StoreReader(p.kind, listFor(p), ::target)
+                         "about" -> AboutScreen(products, listFor(p), { go(Tab.Shop) }, { quote = null to null }, ::target)
+                         "contact" -> ContactScreen(listFor(p), { quote = null to null }, ::target)
+                         "orders" -> Refreshable(refreshing, { refreshing = true; ordersLoad++ }) {
+-                            OrdersScreen(orders, ordersError, listFor(p), onOpen = { push(Page("order", it.id)) },
++                            if (session == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
++                                EmptyCard("Sign in to see your orders.", "", "Sign in", onAction = { askSignIn("Sign in to see your orders.") })
++                            } else OrdersScreen(orders, ordersError, listFor(p), onOpen = { push(Page("order", it.id)) },
+                                 onRetry = { ordersLoad++ }, onShop = { go(Tab.Shop) })
+                         }
+                         "order" -> {
+@@ -563,17 +551,17 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
+                     orders = listOf(order) + orders.orEmpty().filter { it.id != order.id }
+                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                 },
+-                onOpenOrder = { order -> checkout = false; stack.clear(); tab = Tab.Account; push(Page("orders")); push(Page("order", order.id)); ordersLoad++ },
++                onOpenOrder = { orderId -> checkout = false; stack.clear(); tab = Tab.Account; push(Page("orders")); push(Page("order", orderId)); ordersLoad++ },
+                 onEnableUpdates = if (pushAvailable && !notificationsAllowed) ({ activity?.manageNotifications() }) else null,
+-                onSessionEnded = ::sessionEnded) { checkout = false }
+-            googleStage?.let { SignInLoading(it) }
+-            // The phone's own Google account picker; the browser only if it can't be used or the server rejects it.
+-            if (signIn) SignInSheet(account, signInReason, googleError, linkProblem?.message, linkProblem?.email.orEmpty(),
+-                onGoogle = { googleSignIn(browserFallback = true) }, onSignedIn = { s ->
+-                session = s; signIn = false; orders = null; linkProblem = null
+-                toast = "Signed in"
+-                if (checkoutAfterSignIn) { checkoutAfterSignIn = false; checkout = true }
+-            }, onForgot = { openLink(context, Uri.parse("$SHOP_ORIGIN/sign-in")) }) {
++                onSessionEnded = { checkoutAfterSignIn = true; sessionEnded() }) { checkout = false }
++            if (!signIn) googleStage?.let { SignInLoading(it) }
++            // The browser PKCE alternative opens only when the customer selects it.
++            if (signIn) SignInSheet(account, signInReason, googleStage, googleError, linkProblem?.message, linkProblem?.email.orEmpty(),
++                onGoogle = ::googleSignIn, onBrowserGoogle = {
++                    if (!googleBusy && !openLink(context, Uri.parse(account.googleSignInUrl())))
++                        googleError = "Couldn’t open a browser. You can sign in with email."
++                }, onSignedIn = ::finishSignIn, onForgot = { openLink(context, Uri.parse("$SHOP_ORIGIN/sign-in")) }) {
++                pendingRead = null
+                 signIn = false; checkoutAfterSignIn = false; googleError = null; linkProblem = null
+             }
+         }
+@@ -598,6 +586,7 @@ private fun TopBar(page: Page?, product: Product?, tab: Tab, scrolled: Boolean,
+     val title = when (page?.kind) {
+         "product" -> product?.name.orEmpty(); "category" -> categoryLabel(page.arg); "favourites" -> "Favourites"
+         "about" -> "About"; "contact" -> "Contact"; "orders" -> "My orders"; "order" -> "Order"
++        "reviews" -> "Reviews"; "terms" -> "Terms of Service"; "privacy" -> "Privacy Policy"
+         "addresses" -> "Addresses"; "notifications" -> "Notifications"; else -> null
+     }
+     Row(Modifier.fillMaxWidth().background(bg).drawBehind {
+@@ -772,9 +761,9 @@ private fun AccountScreen(state: LazyListState, email: String?, name: String, av
+             Triple(Lucide.Instagram, "Instagram") { onTarget("link:$INSTAGRAM") },
+         )) }
+         item { AccountGroup(listOf(
+-            Triple(Lucide.Star, "Reviews") { onTarget("web:/reviews") },
+-            Triple(Lucide.Shield, "Privacy Policy") { onTarget("web:/privacy") },
+-            Triple(Lucide.FileText, "Terms of Service") { onTarget("web:/terms") },
++            Triple(Lucide.Star, "Reviews") { onTarget("reviews") },
++            Triple(Lucide.Shield, "Privacy Policy") { onTarget("privacy") },
++            Triple(Lucide.FileText, "Terms of Service") { onTarget("terms") },
+         )) }
+         if (email != null) item { AccountGroup(listOf(
+             Triple(Lucide.ArrowRight, "Sign out", onSignOut),
+diff --git a/android/app/src/main/java/com/creativedimensionslb/shop/Chrome.kt b/android/app/src/main/java/com/creativedimensionslb/shop/Chrome.kt
+index ab6a655..ec307d5 100644
+--- a/android/app/src/main/java/com/creativedimensionslb/shop/Chrome.kt
++++ b/android/app/src/main/java/com/creativedimensionslb/shop/Chrome.kt
+@@ -330,8 +330,8 @@ private val footerLinks = listOf(
+     FooterLink("Shop", "shop"), FooterLink("Christmas", "cat:christmas"), FooterLink("Halloween", "cat:halloween"),
+     FooterLink("Keychains", "cat:keychains"), FooterLink("Accessories", "cat:accessories"),
+     FooterLink("Desk Add-Ons", "cat:desk-add-ons"), FooterLink("Figurines & Collectibles", "cat:fanboys"),
+-    FooterLink("Custom 3D Print", "quote"), FooterLink("Reviews", "web:/reviews"), FooterLink("About", "about"),
+-    FooterLink("Contact", "contact"), FooterLink("Privacy Policy", "web:/privacy"), FooterLink("Terms of Service", "web:/terms"),
++    FooterLink("Custom 3D Print", "quote"), FooterLink("Reviews", "reviews"), FooterLink("About", "about"),
++    FooterLink("Contact", "contact"), FooterLink("Privacy Policy", "privacy"), FooterLink("Terms of Service", "terms"),
+ )
+ 
+ @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+diff --git a/android/app/src/main/java/com/creativedimensionslb/shop/StoreReader.kt b/android/app/src/main/java/com/creativedimensionslb/shop/StoreReader.kt
+new file mode 100644
+index 0000000..31e7b1e
+--- /dev/null
++++ b/android/app/src/main/java/com/creativedimensionslb/shop/StoreReader.kt
+@@ -0,0 +1,102 @@
++package com.creativedimensionslb.shop
++
++import android.net.Uri
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.LazyListState
++import androidx.compose.material3.Text
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.text.AnnotatedString
++import androidx.compose.ui.text.LinkAnnotation
++import androidx.compose.ui.text.fromHtml
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++import org.jsoup.Jsoup
++import org.jsoup.nodes.Document
++import org.jsoup.nodes.Element
++import org.jsoup.safety.Safelist
++
++/** Read only the public, server-rendered content. The reader never executes page scripts. */
++private fun loadStoreDocument(page: String): String {
++    require(page in setOf("reviews", "privacy", "terms"))
++    val url = "$SHOP_ORIGIN/$page"
++    val doc = Jsoup.connect(url).timeout(15000).followRedirects(false).get()
++    return storeDocumentHtml(doc, page, url)
++}
++
++private fun storeDocumentHtml(doc: Document, page: String, url: String): String {
++    val main = requireNotNull(doc.selectFirst("main"))
++    require(!main.selectFirst("h1")?.text().isNullOrBlank())
++    main.select("header, nav, footer, svg, script, style").remove()
++    if (page == "reviews") {
++        require(main.selectFirst("a[href=/review]") != null)
++        val cards = main.select("figure")
++        // The storefront emits the same empty message when its review query is unavailable.
++        if (cards.isEmpty()) {
++            val empty = requireNotNull(main.select("p").firstOrNull { it.text().startsWith("No reviews yet") })
++            empty.text("No reviews are available to display.")
++        }
++        cards.forEach { figure ->
++            require(!figure.selectFirst("blockquote")?.text().isNullOrBlank())
++            require(!figure.selectFirst("figcaption")?.text().isNullOrBlank())
++            figure.selectFirst("[role=img][aria-label]")?.let { stars ->
++                stars.replaceWith(Element("p").text(stars.attr("aria-label")))
++            }
++            figure.select("figcaption").tagName("p")
++        }
++    } else {
++        val sections = main.select("article section")
++        require(sections.isNotEmpty() && sections.all { section ->
++            !section.selectFirst("h2")?.text().isNullOrBlank() &&
++                section.select("p, li, dd").any { it.text().isNotBlank() }
++        })
++    }
++    main.select("dt").tagName("h3")
++    main.select("dd, figcaption").tagName("p")
++    main.select("a[href]").forEach { it.attr("href", it.absUrl("href")) }
++    return Jsoup.clean(main.html(), url, Safelist.basic().addTags("h1", "h2", "h3", "h4", "div"))
++}
++
++@Composable
++internal fun StoreReader(page: String, state: LazyListState, onTarget: (String) -> Unit) {
++    val chrome = LocalChrome.current
++    var attempt by remember(page) { mutableIntStateOf(0) }
++    var html by remember(page) { mutableStateOf<String?>(null) }
++    var failed by remember(page) { mutableStateOf(false) }
++    LaunchedEffect(page, attempt) {
++        failed = false
++        try { html = withContext(Dispatchers.IO) { loadStoreDocument(page) } }
++        catch (e: CancellationException) { throw e }
++        catch (_: Exception) { failed = true }
++    }
++    LazyColumn(state = state, contentPadding = PaddingValues(start = 18.dp, end = 18.dp,
++        top = chrome.top + 16.dp, bottom = chrome.bottom + 16.dp)) {
++        item {
++            val content = html
++            when {
++                content != null -> {
++                    val target by rememberUpdatedState(onTarget)
++                    val text = remember(content) {
++                        AnnotatedString.fromHtml(content, linkInteractionListener = { link ->
++                            val uri = (link as? LinkAnnotation.Url)?.url?.let(Uri::parse)
++                            if (uri != null) {
++                                val route = uri.path.orEmpty().trim('/')
++                                if (uri.scheme == "https" && uri.authority == Uri.parse(SHOP_ORIGIN).authority &&
++                                    route in setOf("privacy", "terms", "contact", "about", "reviews")) target(route)
++                                else if (uri.scheme in setOf("https", "mailto")) target("link:$uri")
++                            }
++                        })
++                    }
++                    Text(text, fontSize = 16.sp, lineHeight = 25.sp)
++                }
++                failed -> EmptyCard("Couldn’t load this page.", "Check your connection and try again.",
++                    "Try again", onAction = { attempt++ })
++                else -> Text("Loading…")
++            }
++        }
++    }
++}

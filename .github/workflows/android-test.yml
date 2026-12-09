@@ -1,0 +1,52 @@
+name: Android beta 26 debug verification
+on:
+  push:
+    branches: [ci/android-beta26-customer-test]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: d278bab708cd2daa5cd619b0d1a7baa0392edbcb
+          path: source
+          persist-credentials: false
+      - name: Verify preinstalled SDK and apply customer patch
+        id: ready
+        run: |
+          test -s "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
+          test -s "$ANDROID_HOME/licenses/android-sdk-license"
+          git -C source apply --check ../customer.patch
+          git -C source apply ../customer.patch
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - name: Assemble debug
+        working-directory: source/android
+        run: bash gradlew -Pandroid.builder.sdkDownload=false :app:assembleDebug
+      - name: Verify APK identity and debug signature
+        working-directory: source/android
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | tee /tmp/apk-badging >/dev/null
+          grep -F "package: name='com.creativedimensionslb.shop' versionCode='26' versionName='0.7.1-beta'" /tmp/apk-badging
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: customer-beta26-debug
+          path: source/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Debug unit tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        working-directory: source/android
+        run: bash gradlew -Pandroid.builder.sdkDownload=false :app:testDebugUnitTest
+      - name: Debug lint
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        working-directory: source/android
+        run: bash gradlew -Pandroid.builder.sdkDownload=false :app:lintDebug
