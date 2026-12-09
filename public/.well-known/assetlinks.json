@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.creativedimensionslb.shop",
+      "sha256_cert_fingerprints": [
+        "2E:C5:10:3D:21:24:4A:D7:3A:1C:35:76:F5:D5:F1:8D:C6:1C:70:EB:6B:24:ED:A9:36:E5:B1:D5:A2:D7:6C:FD"
+      ]
+    }
+  }
+]
