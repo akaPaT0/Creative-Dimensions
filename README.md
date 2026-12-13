@@ -33,6 +33,32 @@ admin approves it under Admin → Reviews. Approved reviews show on the homepage
 (section hidden while there are none) and at `/reviews`, with surnames shortened
 to an initial. Order numbers are stored for the admin only.
 
+### Review photos rollout and rollback
+
+1. On staging, apply **supabase-review-photos.sql** after the base reviews schema.
+   It adds the photo count, private Storage bucket, cleanup queue and moderation
+   triggers. Confirm an unauthenticated Supabase client cannot list, upload or
+   read that bucket.
+2. Deploy the web branch first. Submit a synthetic review with up to three JPEG,
+   PNG or WebP photos, including a phone photo with EXIF rotation. Preview it
+   from Admin → Reviews. Verify private access before approval, public access
+   after approval, and photo removal after rejection or review deletion.
+3. Test the Android branch in Alpha against the web release. Confirm text-only
+   and photo reviews, thumbnail and full-size loading, and the Leave a review
+   handoff. No Android version bump or signing is part of these branches.
+
+The browser accepts source photos up to 20 MB and compresses them to fit under
+the 4.1 MB request limit. The server enforces its own size and 24 MP decode limits
+and stores only optimized WebP variants. Customers should export HEIC images as
+JPEG. The admin list retries a bounded batch of failed cleanup jobs when loaded.
+
+For application rollback, restore the prior deploy and keep the additive schema
+and private bucket in place. This preserves existing text reviews and pending
+photo cleanup records. If retiring photo support permanently, first remove
+bucket objects using the Storage API. Once the bucket is empty, remove the
+review photo triggers, cleanup function and queue, photo_count column, and
+bucket policies and bucket. Keep the base cd_reviews table and its rows.
+
 ## Security notes
 
 - Review the [security hardening report and release runbook](SECURITY_HARDENING.md) before deploying this branch. It includes the migration order, rollback and remaining hosted checks.

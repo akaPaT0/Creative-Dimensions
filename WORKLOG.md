@@ -1,5 +1,11 @@
 # Worklog
 
+## 2026-12-14 · Customer review photos on web and Android
+
+- Requested optional compressed product photos, visible beside approved reviews in the browser and native app. Added the picker and gallery, server WebP processing, authorized moderation previews, and review photo routes. Updated the privacy text and documented staging and rollback.
+- Applied supabase-review-photos.sql twice in disposable PostgreSQL. Verified the private bucket policy with a competing broad policy, legacy reviews, and the cleanup queue. Web production build, focused ESLint, all 31 Node tests and a mobile Chrome run against a local Supabase fixture passed. The Chrome and HTTP checks covered upload, removal, moderation, public and admin access, orientation, metadata, limits, failures and text-only reviews.
+- Local branches only. Apply the migration in staging and verify live Turnstile, hosted Storage and physical Android devices before an Alpha release.
+
 ## 2026-12-02 · Shareable custom order link
 
 - Added `/custom-order` in `next.config.ts` and the one-time quote trigger in `Navbar.tsx`. TypeScript, all 26 Node tests, a clean production build with a local Supabase fixture, and signed-out browser checks passed. Pending release.

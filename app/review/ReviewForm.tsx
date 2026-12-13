@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Star } from "lucide-react";
 import Turnstile from "../components/Turnstile";
+import ReviewPhotoPicker, { type SelectedReviewPhoto } from "./ReviewPhotoPicker";
 import { REVIEW_LIMITS, orderProductSummary } from "@/app/lib/reviews";
 import { authFetch, useSupabaseAuth } from "@/app/lib/supabase/auth-client";
 
@@ -36,6 +37,8 @@ export default function ReviewForm({
   const [token, setToken] = useState("");
   const [challengeAttempt, setChallengeAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [photos, setPhotos] = useState<SelectedReviewPhoto[]>([]);
+  const [preparingPhotos, setPreparingPhotos] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
 
@@ -70,6 +73,7 @@ export default function ReviewForm({
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (submitting || preparingPhotos) return;
     setError("");
     if (!rating) return setError("Please pick a star rating.");
     if (!name.trim()) return setError("Please add your name.");
@@ -79,11 +83,19 @@ export default function ReviewForm({
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/reviews", {
+      const fields = { rating, name, product, orderRef, comment, website, turnstileToken: token };
+      let request: RequestInit = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rating, name, product, orderRef, comment, website, turnstileToken: token }),
-      });
+        body: JSON.stringify(fields),
+      };
+      if (photos.length) {
+        const form = new FormData();
+        for (const [key, value] of Object.entries(fields)) form.set(key, String(value));
+        for (const { file } of photos) form.append("photos", file);
+        request = { method: "POST", body: form };
+      }
+      const res = await fetch("/api/reviews", request);
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error || "Could not send your review. Please try again.");
       setDone(true);
@@ -102,7 +114,7 @@ export default function ReviewForm({
         <CheckCircle2 className="mx-auto h-12 w-12 text-[#FF8B64]" strokeWidth={1.5} aria-hidden="true" />
         <h2 className="mt-4 text-xl font-bold">Thank you{name.trim() ? `, ${name.trim().split(/\s+/)[0]}` : ""}!</h2>
         <p className="mt-2 text-sm text-white/60">
-          We got your review. It will show on the site once we&rsquo;ve had a look.
+          We got your review. It will show after we&rsquo;ve checked it.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
@@ -199,6 +211,14 @@ export default function ReviewForm({
         </span>
       </label>
 
+      <ReviewPhotoPicker
+        photos={photos}
+        onChange={setPhotos}
+        preparing={preparingPhotos}
+        onPreparing={setPreparingPhotos}
+        disabled={submitting}
+      />
+
       {orderFromLink ? (
         <p className="text-xs text-white/40">
           Reviewing order <span className="font-mono text-white/60">{orderRef}</span>
@@ -241,7 +261,7 @@ export default function ReviewForm({
 
       <button
         type="submit"
-        disabled={submitting}
+        disabled={submitting || preparingPhotos}
         className="w-full rounded-xl bg-[#FF8B64] px-5 py-3 text-sm font-bold text-[#0D0D0D] transition hover:bg-[#ffa282] disabled:cursor-not-allowed disabled:opacity-50"
       >
         {submitting ? "Sending…" : "Send review"}

@@ -44,7 +44,7 @@ export default function PrivacyPage() {
     <PolicyLayout
       title="Privacy Policy"
       description="How Creative Dimensions handles your information when you use Google Sign-In, shop for 3D printed products, or request a custom print."
-      updatedOn="2026-12-02"
+      updatedOn="2026-12-14"
       sections={sections}
       relatedLink={{ href: "/terms", label: "Terms of Service" }}
     >
@@ -88,6 +88,7 @@ export default function PrivacyPage() {
       <PolicySection section={sections[5]} index={5}>
         <p>We use the contact, delivery and product details you provide to fulfill orders and answer questions about them. When you contact us through WhatsApp, WhatsApp processes the information you send there.</p>
         <p>We use session cookies to keep you signed in and browser storage to remember your cart.</p>
+        <p>When you submit a review, our staff can see the review and any photos you attach. We save resized copies of the photos with embedded metadata, including GPS, removed. Approved reviews and photos can appear publicly on the website and Android app. Please leave out personal or identifying details from the photos.</p>
       </PolicySection>
 
       <PolicySection section={sections[6]} index={6}>

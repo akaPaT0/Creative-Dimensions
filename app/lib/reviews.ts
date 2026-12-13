@@ -1,5 +1,7 @@
 // Shared review types and validation (safe for client and server).
 
+import type { ReviewPhoto } from "./review-photos";
+
 export type ReviewStatus = "pending" | "approved" | "hidden";
 
 export type PublicReview = {
@@ -9,6 +11,7 @@ export type PublicReview = {
   comment: string;
   product: string;
   createdAt: string;
+  photos?: ReviewPhoto[];
 };
 
 export type AdminReview = PublicReview & {

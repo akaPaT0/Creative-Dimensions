@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Check, Copy, EyeOff, RefreshCw, RotateCcw, Star, Trash2 } from "lucide-react";
 import { EmptyState, FilterChips, ui } from "./ui";
+import ReviewPhotoGallery from "@/app/components/ReviewPhotoGallery";
 import { orderProductSummary, type AdminReview, type ReviewStatus } from "@/app/lib/reviews";
 
 type LinkOrder = {
@@ -23,9 +24,14 @@ const STATUS_STYLE: Record<ReviewStatus, string> = {
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
+// The origin is fixed for this document. Use the public shop origin during server rendering.
+const subscribeOrigin = () => () => {};
+
 export default function AdminReviews() {
+  const origin = useSyncExternalStore(subscribeOrigin, () => window.location.origin, () => "https://www.creativedimensionslb.com");
   const [reviews, setReviews] = useState<AdminReview[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("pending");
@@ -53,42 +59,47 @@ export default function AdminReviews() {
     setLinkName((o.user.fullName || o.address.fullName || "").trim().split(/\s+/)[0] || "");
   }
 
-  async function load() {
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/admin/reviews", { cache: "no-store", signal: controller.signal })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as { error?: string; reviews?: AdminReview[] };
+        if (!res.ok) throw new Error(data.error || "Failed to load reviews");
+        if (!controller.signal.aborted) setReviews(Array.isArray(data.reviews) ? data.reviews : []);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "Failed to load reviews");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [loadAttempt]);
+
+  function refresh() {
     setLoading(true);
     setError("");
-    try {
-      const res = await fetch("/api/admin/reviews", { cache: "no-store" });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; reviews?: AdminReview[] };
-      if (!res.ok) throw new Error(data.error || "Failed to load reviews");
-      setReviews(Array.isArray(data.reviews) ? data.reviews : []);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load reviews");
-    } finally {
-      setLoading(false);
-    }
+    setLoadAttempt((attempt) => attempt + 1);
   }
 
-  useEffect(() => {
-    void load();
-  }, []);
-
-  async function act(id: string, method: "PATCH" | "DELETE", status?: ReviewStatus) {
+  async function act(review: AdminReview, method: "PATCH" | "DELETE", status?: ReviewStatus) {
+    const { id, status: previous } = review;
     if (method === "DELETE" && !window.confirm("Delete this review for good?")) return;
+    if (previous === "pending" && status === "hidden" && review.photos?.length &&
+      !window.confirm("Reject this review and permanently remove its photos?")) return;
     setBusyId(id);
     setError("");
     try {
       const res = await fetch("/api/admin/reviews", {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, status }),
+        body: JSON.stringify({ id, status, previous }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; review?: AdminReview };
       if (!res.ok) throw new Error(data.error || "Could not update the review");
-      setReviews((list) =>
-        method === "DELETE"
-          ? list.filter((r) => r.id !== id)
-          : list.map((r) => (r.id === id && status ? { ...r, status } : r))
-      );
+      if (method === "DELETE") setReviews((list) => list.filter((r) => r.id !== id));
+      const updated = data.review;
+      if (updated) setReviews((list) => list.map((r) => r.id === id ? updated : r));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not update the review");
     } finally {
@@ -105,13 +116,12 @@ export default function AdminReviews() {
   const visible = filter === "all" ? reviews : reviews.filter((r) => r.status === filter);
 
   const shareLink = useMemo(() => {
-    const origin = typeof window === "undefined" ? "" : window.location.origin;
-    const url = new URL("/review", origin || "https://www.creativedimensionslb.com");
+    const url = new URL("/review", origin);
     if (linkName.trim()) url.searchParams.set("name", linkName.trim());
     if (linkProduct.trim()) url.searchParams.set("product", linkProduct.trim());
     if (linkOrder) url.searchParams.set("order", linkOrder);
     return url.toString();
-  }, [linkName, linkProduct, linkOrder]);
+  }, [linkName, linkProduct, linkOrder, origin]);
 
   async function copyLink() {
     try {
@@ -178,7 +188,7 @@ export default function AdminReviews() {
             { value: "all", label: "All", count: reviews.length },
           ]}
         />
-        <button type="button" onClick={() => void load()} className={ui.btnSm} disabled={loading}>
+        <button type="button" onClick={refresh} className={ui.btnSm} disabled={loading}>
           <RefreshCw size={13} className={loading ? "animate-spin" : ""} aria-hidden="true" /> Refresh
         </button>
       </div>
@@ -223,28 +233,29 @@ export default function AdminReviews() {
                   </p>
                 )}
                 <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-white/80">{r.comment}</p>
+                {!!r.photos?.length && <ReviewPhotoGallery photos={r.photos} />}
                 <div className="mt-3 flex flex-wrap gap-2">
                   {r.status !== "approved" && (
-                    <button type="button" className={ui.btnSm} disabled={busyId === r.id} onClick={() => act(r.id, "PATCH", "approved")}>
+                    <button type="button" className={ui.btnSm} disabled={busyId === r.id} onClick={() => act(r, "PATCH", "approved")}>
                       <Check size={13} aria-hidden="true" /> Approve
                     </button>
                   )}
                   {r.status === "approved" && (
-                    <button type="button" className={ui.btnSm} disabled={busyId === r.id} onClick={() => act(r.id, "PATCH", "hidden")}>
+                    <button type="button" className={ui.btnSm} disabled={busyId === r.id} onClick={() => act(r, "PATCH", "hidden")}>
                       <EyeOff size={13} aria-hidden="true" /> Hide from site
                     </button>
                   )}
                   {r.status === "pending" && (
-                    <button type="button" className={ui.btnSm} disabled={busyId === r.id} onClick={() => act(r.id, "PATCH", "hidden")}>
+                    <button type="button" className={ui.btnSm} disabled={busyId === r.id} onClick={() => act(r, "PATCH", "hidden")}>
                       <EyeOff size={13} aria-hidden="true" /> Don&rsquo;t publish
                     </button>
                   )}
                   {r.status === "hidden" && (
-                    <button type="button" className={ui.btnSm} disabled={busyId === r.id} onClick={() => act(r.id, "PATCH", "pending")}>
+                    <button type="button" className={ui.btnSm} disabled={busyId === r.id} onClick={() => act(r, "PATCH", "pending")}>
                       <RotateCcw size={13} aria-hidden="true" /> Back to waiting
                     </button>
                   )}
-                  <button type="button" className={ui.btnDangerSm} disabled={busyId === r.id} onClick={() => act(r.id, "DELETE")}>
+                  <button type="button" className={ui.btnDangerSm} disabled={busyId === r.id} onClick={() => act(r, "DELETE")}>
                     <Trash2 size={13} aria-hidden="true" /> Delete
                   </button>
                 </div>

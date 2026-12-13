@@ -1,5 +1,11 @@
 # Project state
 
+## Customer review photos (2026-12-14)
+
+- Local web branch adds up to three optional product photos to the guest and signed-in review form. Admin → Reviews previews photos before approving. Approved thumbnails and full images appear with the review on the homepage and at /reviews.
+- The additive supabase-review-photos.sql migration is unapplied. It creates the private WebP bucket and service-only cleanup queue. The existing review status controls every public photo response. Apply the migration in staging before enabling photo submissions.
+- Native Android work is on codex/review-photos-android. It reads GET /api/reviews and renders an in-app photo gallery. The existing /review form handles submissions from Android, WhatsApp and the web.
+
 ## Shareable custom order link (2026-12-02)
 
 - `claude/custom-order-link` adds `/custom-order` as a public link to the homepage quote popup. The redirect preserves attribution parameters. The Navbar opens the existing form and clears the one-time URL parameter. Pending release.

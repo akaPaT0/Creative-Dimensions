@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-14 · Moderate review photos with the review
+
+- Keep the existing guest/WhatsApp form and Turnstile checks. Android renders the public review feed in Compose and opens the same first-party form for submission.
+- Re-encode JPEG, PNG and WebP into two metadata-free WebP sizes. Keep the bucket private and serve optimized images through an approval-checked, uncached endpoint. The admin preview requires the existing admin session. Order references stay in admin.
+- Keep photos through a reversible hide of an approved review. Rejecting a pending review or deleting a review detaches and queues its photos for removal. A timed reservation covers interrupted uploads and the admin review dashboard retries queued cleanup.
+
 ## 2026-12-02 · Customer inbox and device push
 
 - The shop service role owns inbox, broadcast and device access. An all-platform broadcast uses existing shop evidence such as profiles, orders, likes, wishlists, addresses and registered devices. Platform-specific inbox rows use device associations. Liked-product broadcasts use `user_likes`. The per-device promo preference controls promotional push delivery.
