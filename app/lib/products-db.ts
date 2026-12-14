@@ -173,11 +173,33 @@ export async function getProductsFromDb() {
   return normalizeProducts(data);
 }
 
-// Cache product list for 60 s; invalidated whenever a product is mutated
+// Like getProductsFromDb, but throws when Supabase fails instead of returning
+// an empty list. Only used inside the day-long cache below: an empty list there
+// would be saved for up to a day and the shop would show no products. Throwing
+// means nothing is cached, and Next.js keeps serving the last good page (or the
+// build fails and Vercel keeps the previous deployment) until the next try.
+async function getProductsFromDbOrThrow() {
+  const { data, error } = await supabase.from(TABLE).select("*");
+
+  if (error) {
+    console.error("Failed to load products from Supabase:", error);
+    throw new Error("Failed to load products from Supabase");
+  }
+
+  return normalizeProducts(data);
+}
+
+// Cache the product list for a day. Every admin save (prices, new products,
+// flags, deletes) clears the "products" tag below, so shop pages update right
+// away when something changes and otherwise stop re-running server code.
+// The daily refresh is only a safety net for edits made outside the admin.
+// Don't shorten it: the site is on Vercel's free plan and a 60 s refresh used
+// 90% of its server time in Dec 2026. Never let a failed read return [] here,
+// or the empty list gets cached for a day. See AGENTS.md.
 export const getProducts = unstable_cache(
-  async () => getProductsFromDb(),
+  async () => getProductsFromDbOrThrow(),
   ["products-list"],
-  { revalidate: 60, tags: ["products"] }
+  { revalidate: 86400, tags: ["products"] }
 );
 
 export async function saveProducts(products: Product[]) {

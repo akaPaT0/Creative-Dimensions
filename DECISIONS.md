@@ -1,5 +1,21 @@
 # Decisions
 
+## 2026-12-14 · Block SEO tool crawlers in robots.txt only
+
+- The owner doesn't want competitors mapping the shop with SEO tools, so AhrefsBot, SemrushBot, MJ12bot (Majestic) and Moz's rogerbot and dotbot are disallowed in `robots.ts`. These tools respect robots.txt. AI bots, search engines, link previews, Meta's crawler and the Internet Archive stay allowed. No middleware or firewall blocking.
+
+## 2026-12-14 · Never block AI crawlers or assistants
+
+- The owner says most customers (about 90 to 95%) find the shop through AI recommendations, so AI crawlers, AI search bots and AI assistants stay allowed in `robots.ts`, the middleware and any Vercel firewall rule. Free-plan usage is saved by making pages cheaper to serve, not by turning bots away.
+
+## 2026-12-14 · Cached product list never caches a failed read
+
+- `getProducts` throws when Supabase fails instead of returning an empty list, because with the one-day cache an empty list would leave the shop empty for up to a day. Next.js keeps the last good page instead.
+
+## 2026-12-14 · Pages update on change, with a daily safety net
+
+- Shop and review pages stay cached until an admin change clears them (the `products` tag, or `revalidatePath` for reviews), with a one-day fallback for edits made directly in Supabase. Timed one-minute refreshes used free-plan server time without showing anything new.
+
 ## 2026-12-14 · Moderate review photos with the review
 
 - Keep the existing guest/WhatsApp form and Turnstile checks. Android renders the public review feed in Compose and opens the same first-party form for submission.
