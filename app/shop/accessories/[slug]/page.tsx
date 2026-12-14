@@ -3,7 +3,7 @@ import ProductPage, { productMetadata, productStaticParams } from "../../Product
 
 const CATEGORY = "accessories";
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 export function generateStaticParams() {
   return productStaticParams(CATEGORY);

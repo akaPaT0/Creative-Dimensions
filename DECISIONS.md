@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-14 · Pages update on change, with a daily safety net
+
+- Shop and review pages stay cached until an admin change clears them (the `products` tag, or `revalidatePath` for reviews), with a one-day fallback for edits made directly in Supabase. Timed one-minute refreshes used free-plan server time without showing anything new.
+
 ## 2026-12-14 · Moderate review photos with the review
 
 - Keep the existing guest/WhatsApp form and Turnstile checks. Android renders the public review feed in Compose and opens the same first-party form for submission.

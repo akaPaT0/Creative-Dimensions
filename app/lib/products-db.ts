@@ -173,11 +173,14 @@ export async function getProductsFromDb() {
   return normalizeProducts(data);
 }
 
-// Cache product list for 60 s; invalidated whenever a product is mutated
+// Cache the product list for a day. Every admin save (prices, new products,
+// flags, deletes) clears the "products" tag below, so shop pages update right
+// away when something changes and otherwise stop re-running server code.
+// The daily refresh is only a safety net for edits made outside the admin.
 export const getProducts = unstable_cache(
   async () => getProductsFromDb(),
   ["products-list"],
-  { revalidate: 60, tags: ["products"] }
+  { revalidate: 86400, tags: ["products"] }
 );
 
 export async function saveProducts(products: Product[]) {

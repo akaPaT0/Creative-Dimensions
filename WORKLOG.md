@@ -1,5 +1,10 @@
 # Worklog
 
+## 2026-12-14 · Shop pages refresh once a day instead of every minute
+
+- Vercel's free plan warned at 90% of Fluid Active CPU (Dec 11). About 140 shop pages were rebuilt up to once a minute because the cached product list expired after 60 s, so crawler and visitor traffic kept re-running server code.
+- Raised the product list cache and the product page revalidate to one day, and the reviews page from one hour to one day. Admin product saves and review moderation already clear the cache, so changes still show right away. Not deployed.
+
 ## 2026-12-14 · Customer review photos on web and Android
 
 - Requested optional compressed product photos, visible beside approved reviews in the browser and native app. Added the picker and gallery, server WebP processing, authorized moderation previews, and review photo routes. Updated the privacy text and documented staging and rollback.

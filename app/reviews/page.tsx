@@ -6,7 +6,7 @@ import ReviewCard, { Stars } from "../components/ReviewCard";
 import { loadApprovedReviews } from "@/app/lib/supabase/review-store";
 
 // Approving or removing a review in admin refreshes this page immediately.
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 export default async function ReviewsPage() {
   const reviews = await loadApprovedReviews(200);
