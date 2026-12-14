@@ -3,6 +3,7 @@ import ProductPage, { productMetadata, productStaticParams } from "../../Product
 
 const CATEGORY = "desk-add-ons";
 
+// Once a day only: admin saves refresh these pages right away. Don't shorten (free plan, see AGENTS.md).
 export const revalidate = 86400;
 
 export function generateStaticParams() {

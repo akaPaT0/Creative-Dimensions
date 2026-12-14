@@ -6,6 +6,7 @@ import ReviewCard, { Stars } from "../components/ReviewCard";
 import { loadApprovedReviews } from "@/app/lib/supabase/review-store";
 
 // Approving or removing a review in admin refreshes this page immediately.
+// Once a day only: review moderation refreshes this page right away. Don't shorten (free plan, see AGENTS.md).
 export const revalidate = 86400;
 
 export default async function ReviewsPage() {

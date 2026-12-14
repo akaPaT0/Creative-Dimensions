@@ -1,0 +1,18 @@
+# Rules for AI agents and contributors
+
+The shop runs on Vercel's free (Hobby) plan. Server time, page requests and image transformations are capped for the whole team, and when a cap runs out Vercel pauses every project. Read these rules before changing caching, pages or images. Don't loosen them without the owner's explicit OK.
+
+## Caching: pages update when something changes, not on a timer
+
+- Shop, product, home, about and reviews pages are static. They are rebuilt only when an admin change clears their cache: product saves call `revalidateTag("products")` in `app/lib/products-db.ts`, and review moderation calls `revalidatePath`.
+- The only time-based refresh is a once-a-day safety net (`revalidate = 86400`, and `revalidate: 86400` on `getProducts`).
+- Never add a short time-based refresh (60 seconds, 5 minutes, 1 hour) to these pages or to `getProducts`. In December 2026 a 60-second refresh used 90% of the free plan's server time.
+- Any new code that writes products must clear the `products` tag, and any new code that changes what a cached page shows must clear that page. Don't shorten the timer to make a change show up.
+- Don't turn a static page into a dynamic one (cookies, headers or `no-store` in the page) unless the page really needs per-visitor data.
+
+## Images: never through Vercel's image optimizer
+
+- Since November 2026 photos are pre-scaled WebP files at 160, 400, 800 and 1600 px. Bundled catalog photos live in `public/catalog-variants/`, and other photos go through `/api/img`, which makes each size once and lets the CDN cache it for a year.
+- `next/image` must keep using the custom loader in `app/lib/image-loader.ts` (`images.loader: "custom"` in `next.config.ts`). Don't remove it, don't switch back to the default loader, and don't add images that need Vercel's optimizer. The free plan allows 5,000 transformations a month and ran out in November 2026.
+
+See DECISIONS.md for the full history of both decisions.

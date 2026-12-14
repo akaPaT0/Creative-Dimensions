@@ -177,6 +177,8 @@ export async function getProductsFromDb() {
 // flags, deletes) clears the "products" tag below, so shop pages update right
 // away when something changes and otherwise stop re-running server code.
 // The daily refresh is only a safety net for edits made outside the admin.
+// Don't shorten it: the site is on Vercel's free plan and a 60 s refresh used
+// 90% of its server time in Dec 2026. See AGENTS.md.
 export const getProducts = unstable_cache(
   async () => getProductsFromDb(),
   ["products-list"],
