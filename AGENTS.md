@@ -8,6 +8,7 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 - The only time-based refresh is a once-a-day safety net (`revalidate = 86400`, and `revalidate: 86400` on `getProducts`).
 - Never add a short time-based refresh (60 seconds, 5 minutes, 1 hour) to these pages or to `getProducts`. In December 2026 a 60-second refresh used 90% of the free plan's server time.
 - Any new code that writes products must clear the `products` tag, and any new code that changes what a cached page shows must clear that page. Don't shorten the timer to make a change show up.
+- A cached loader must never turn a failed database read into an empty list, because the empty result would be cached for a day and the shop would look empty. `getProducts` throws instead, so Next.js keeps the last good page.
 - Don't turn a static page into a dynamic one (cookies, headers or `no-store` in the page) unless the page really needs per-visitor data.
 
 ## Images: never through Vercel's image optimizer
@@ -15,4 +16,10 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 - Since November 2026 photos are pre-scaled WebP files at 160, 400, 800 and 1600 px. Bundled catalog photos live in `public/catalog-variants/`, and other photos go through `/api/img`, which makes each size once and lets the CDN cache it for a year.
 - `next/image` must keep using the custom loader in `app/lib/image-loader.ts` (`images.loader: "custom"` in `next.config.ts`). Don't remove it, don't switch back to the default loader, and don't add images that need Vercel's optimizer. The free plan allows 5,000 transformations a month and ran out in November 2026.
 
-See DECISIONS.md for the full history of both decisions.
+## Never block AI crawlers or AI assistants
+
+- Most of the shop's customers find it through AI recommendations (the owner estimates 90 to 95%). Never block AI crawlers, AI search bots or AI assistants, such as GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, ClaudeBot, Claude-User, Google-Extended, Applebot-Extended and Amazonbot.
+- This covers `app/robots.ts`, the middleware in `proxy.ts`, Vercel firewall or bot-protection rules, and anything else that would refuse, challenge or slow them down. Keep product pages and `/api/img` open to them.
+- To save free-plan usage, make pages cheaper to serve (caching, the middleware matcher), never turn bots away. Only the owner can change this rule.
+
+See DECISIONS.md for the full history of these decisions.

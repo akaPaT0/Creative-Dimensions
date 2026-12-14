@@ -1,5 +1,13 @@
 # Decisions
 
+## 2026-12-14 · Never block AI crawlers or assistants
+
+- The owner says most customers (about 90 to 95%) find the shop through AI recommendations, so AI crawlers, AI search bots and AI assistants stay allowed in `robots.ts`, the middleware and any Vercel firewall rule. Free-plan usage is saved by making pages cheaper to serve, not by turning bots away.
+
+## 2026-12-14 · Cached product list never caches a failed read
+
+- `getProducts` throws when Supabase fails instead of returning an empty list, because with the one-day cache an empty list would leave the shop empty for up to a day. Next.js keeps the last good page instead.
+
 ## 2026-12-14 · Pages update on change, with a daily safety net
 
 - Shop and review pages stay cached until an admin change clears them (the `products` tag, or `revalidatePath` for reviews), with a one-day fallback for edits made directly in Supabase. Timed one-minute refreshes used free-plan server time without showing anything new.
