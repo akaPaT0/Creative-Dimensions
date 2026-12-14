@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-14 · Block SEO tool crawlers in robots.txt only
+
+- The owner doesn't want competitors mapping the shop with SEO tools, so AhrefsBot, SemrushBot, MJ12bot (Majestic) and Moz's rogerbot and dotbot are disallowed in `robots.ts`. These tools respect robots.txt. AI bots, search engines, link previews, Meta's crawler and the Internet Archive stay allowed. No middleware or firewall blocking.
+
 ## 2026-12-14 · Never block AI crawlers or assistants
 
 - The owner says most customers (about 90 to 95%) find the shop through AI recommendations, so AI crawlers, AI search bots and AI assistants stay allowed in `robots.ts`, the middleware and any Vercel firewall rule. Free-plan usage is saved by making pages cheaper to serve, not by turning bots away.

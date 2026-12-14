@@ -5,6 +5,14 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
+        // SEO tool crawlers (Ahrefs, Semrush, Majestic, Moz): competitor research
+        // tools, not customers. The owner asked to keep them out (Dec 2026).
+        // Only these. Never add AI crawlers or assistants, search engines or
+        // link previews here: most customers find the shop through AI. See AGENTS.md.
+        userAgent: ["AhrefsBot", "AhrefsSiteAudit", "SemrushBot", "SiteAuditBot", "MJ12bot", "rogerbot", "dotbot"],
+        disallow: ["/"],
+      },
+      {
         userAgent: "OAI-SearchBot",
         // Product photos are served from /api/img; crawlers must be able to fetch them.
         allow: ["/", "/api/img"],

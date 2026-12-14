@@ -4,7 +4,7 @@
 
 - Vercel's free plan warned at 90% of Fluid Active CPU (Dec 11). About 140 shop pages were rebuilt up to once a minute because the cached product list expired after 60 s, so crawler and visitor traffic kept re-running server code.
 - Raised the product list cache and the product page revalidate to one day, and the reviews page from one hour to one day. Admin product saves and review moderation already clear the cache, so changes still show right away. Not deployed.
-- After review, the cached product list throws on a Supabase error instead of caching an empty list for a day. Added the AI-crawler rule to AGENTS.md and CLAUDE.md.
+- After review, the cached product list throws on a Supabase error instead of caching an empty list for a day. Added the AI-crawler rule to AGENTS.md and CLAUDE.md. Disallowed SEO tool crawlers (Ahrefs, Semrush, Majestic, Moz) in robots.ts.
 
 ## 2026-12-14 · Customer review photos on web and Android
 

@@ -21,5 +21,6 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 - Most of the shop's customers find it through AI recommendations (the owner estimates 90 to 95%). Never block AI crawlers, AI search bots or AI assistants, such as GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, ClaudeBot, Claude-User, Google-Extended, Applebot-Extended and Amazonbot.
 - This covers `app/robots.ts`, the middleware in `proxy.ts`, Vercel firewall or bot-protection rules, and anything else that would refuse, challenge or slow them down. Keep product pages and `/api/img` open to them.
 - To save free-plan usage, make pages cheaper to serve (caching, the middleware matcher), never turn bots away. Only the owner can change this rule.
+- The one exception: SEO tool crawlers (AhrefsBot, SemrushBot, MJ12bot from Majestic, rogerbot and dotbot from Moz) are disallowed in `app/robots.ts` at the owner's request, so competitors can't use those tools to map the shop. Don't add any other bot to that list, and don't move the block into middleware or the firewall. Search engines (Google, Bing, Apple), link previews (WhatsApp, Facebook), Meta's crawler and the Internet Archive stay allowed.
 
 See DECISIONS.md for the full history of these decisions.
