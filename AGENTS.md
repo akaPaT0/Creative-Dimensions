@@ -2,6 +2,11 @@
 
 The shop runs on Vercel's free (Hobby) plan. Server time, page requests and image transformations are capped for the whole team, and when a cap runs out Vercel pauses every project. Read these rules before changing caching, pages or images. Don't loosen them without the owner's explicit OK.
 
+## The Android app uses this site too
+
+- The shop has an Android app (`com.creativedimensionslb.shop`, code under `android/` on the `codex/android-beta` branch). It reads `/api/products` (and keeps its last good copy when that call fails), `/api/orders`, `/api/addresses`, `/api/profile`, `/api/reviews`, `/api/promocodes`, `/api/notifications/*`, `/api/a`, `/api/account/delete` and some `/api/admin/*` routes, and opens `/shop/...` links through app links (`public/.well-known/assetlinks.json`).
+- Before changing any of those routes, their response shape or status codes, caching, `assetlinks.json` or product URLs, check what the app expects. Don't break the app to fix the website.
+
 ## Caching: pages update when something changes, not on a timer
 
 - Shop, product, home, about and reviews pages are static. They are rebuilt only when an admin change clears their cache: product saves call `revalidateTag("products")` in `app/lib/products-db.ts`, and review moderation calls `revalidatePath`.
