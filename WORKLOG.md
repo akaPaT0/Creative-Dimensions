@@ -1,5 +1,10 @@
 # Worklog
 
+## 2026-12-15 · Shop installable on iPhone home screens
+
+- Added an opaque 180 px apple-touch-icon and 192/512 px manifest icons (plus a maskable one) made from the Android launcher art, `appleWebApp` (full screen, black status bar, title "Creative Dimensions"), the dark theme colour, and `id`, `scope` and `description` in the manifest. The old see-through `icon.png` stays as the browser tab icon.
+- All static files, no new server work. Proxy matcher already skips `.png` and `.webmanifest`. Android app untouched (it doesn't read the manifest). Added the rule to AGENTS.md and CLAUDE.md.
+
 ## 2026-12-14 · Shop pages refresh once a day instead of every minute
 
 - Vercel's free plan warned at 90% of Fluid Active CPU (Dec 11). About 140 shop pages were rebuilt up to once a minute because the cached product list expired after 60 s, so crawler and visitor traffic kept re-running server code.

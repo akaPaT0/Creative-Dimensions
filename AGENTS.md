@@ -7,6 +7,13 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 - The shop has an Android app (`com.creativedimensionslb.shop`, code under `android/` on the `codex/android-beta` branch). It reads `/api/products` (and keeps its last good copy when that call fails), `/api/orders`, `/api/addresses`, `/api/profile`, `/api/reviews`, `/api/promocodes`, `/api/notifications/*`, `/api/a`, `/api/account/delete` and some `/api/admin/*` routes, and opens `/shop/...` links through app links (`public/.well-known/assetlinks.json`).
 - Before changing any of those routes, their response shape or status codes, caching, `assetlinks.json` or product URLs, check what the app expects. Don't break the app to fix the website.
 
+## iPhone customers use the website as an app (no App Store app)
+
+- There is no iOS App Store app on purpose: the owner won't pay Apple's $99 a year. iPhone customers add the shop to their home screen from Safari (Share > Add to Home Screen) and it opens full screen like an app. This is set up by `app/manifest.ts` (`display: "standalone"`), `appleWebApp` and `icons.apple` in `app/layout.tsx`, `public/apple-touch-icon.png` (180 px) and `public/icons/` (192 px, 512 px and a 512 px maskable icon).
+- Don't remove or rename these files, don't change `display` away from `standalone`, and don't switch the iPhone icon back to the see-through `app/icon.png`: iPhone fills see-through parts with black. Keep the icons opaque and in the same style as the Android app's launcher icon (the swoosh on the dark background).
+- These are static files and a manifest built once at deploy time, so they add no server work. Keep it that way: no per-visit manifest, and no offline caching in `public/sw.js` without checking the free-plan rules above. `public/sw.js` handles push notifications only.
+- Don't add `prefer_related_applications` or `related_applications` to the manifest without the owner's OK, because it would change how Android phones offer the install.
+
 ## Caching: pages update when something changes, not on a timer
 
 - Shop, product, home, about and reviews pages are static. They are rebuilt only when an admin change clears their cache: product saves call `revalidateTag("products")` in `app/lib/products-db.ts`, and review moderation calls `revalidatePath`.

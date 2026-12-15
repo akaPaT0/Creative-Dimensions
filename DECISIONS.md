@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-15 · iPhone gets the website as a home-screen app, not an App Store app
+
+- The owner won't pay Apple's $99 a year for a developer account. iPhone customers install the shop from Safari with Add to Home Screen instead. It opens full screen with its own icon and name. The icons reuse the Android app's launcher art so both apps look the same.
+
 ## 2026-12-14 · Block SEO tool crawlers in robots.txt only
 
 - The owner doesn't want competitors mapping the shop with SEO tools, so AhrefsBot, SemrushBot, MJ12bot (Majestic) and Moz's rogerbot and dotbot are disallowed in `robots.ts`. These tools respect robots.txt. AI bots, search engines, link previews, Meta's crawler and the Internet Archive stay allowed. No middleware or firewall blocking.

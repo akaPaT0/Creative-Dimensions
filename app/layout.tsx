@@ -45,13 +45,21 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: "/icon.png",
-    apple: "/icon.png",
+    // iPhone home screen icon: must be opaque (iPhone turns see-through parts black). See AGENTS.md.
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  // Opening the shop from an iPhone home screen shows it full screen, like an app.
+  appleWebApp: {
+    capable: true,
+    title: "Creative Dimensions",
+    statusBarStyle: "black",
   },
 };
 
 export const viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#0D0D0D",
 };
 
 export default function RootLayout({
