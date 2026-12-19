@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-19 · Show iPhone Safari visitors how to add the shop to their home screen
+
+- iPhone gives websites no install prompt, so the owner asked for a small banner on iPhone and iPad Safari with the Share then Add to Home Screen steps. It runs only in the browser, can be closed (remembered for 30 days) and stays off checkout, cart, sign-in and admin pages.
+
 ## 2026-12-15 · iPhone gets the website as a home-screen app, not an App Store app
 
 - The owner won't pay Apple's $99 a year for a developer account. iPhone customers install the shop from Safari with Add to Home Screen instead. It opens full screen with its own icon and name. The icons reuse the Android app's launcher art so both apps look the same.
