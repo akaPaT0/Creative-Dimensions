@@ -1,5 +1,9 @@
 # Worklog
 
+## 2026-12-19 · iPhone install banner
+
+- Added `IosInstallBanner` to the root layout: after 2.5 s, iPhone/iPad Safari visitors (not in-app browsers, not already installed) see the two Add to Home Screen steps. Closing it hides it for 30 days. Client-only, so pages stay static and bots are unaffected. Android app untouched. Rule added to AGENTS.md and CLAUDE.md.
+
 ## 2026-12-15 · Shop installable on iPhone home screens
 
 - Added an opaque 180 px apple-touch-icon and 192/512 px manifest icons (plus a maskable one) made from the Android launcher art, `appleWebApp` (full screen, black status bar, title "Creative Dimensions"), the dark theme colour, and `id`, `scope` and `description` in the manifest. The old see-through `icon.png` stays as the browser tab icon.

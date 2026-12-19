@@ -6,6 +6,7 @@ import { DEFAULT_OG_IMAGE, SITE_URL } from "@/app/lib/site";
 import { SupabaseAuthProvider } from "@/app/lib/supabase/auth-client";
 import BackToTop from "@/app/components/BackToTop";
 import AnalyticsTracker from "@/app/components/AnalyticsTracker";
+import IosInstallBanner from "@/app/components/IosInstallBanner";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -97,6 +98,8 @@ export default function RootLayout({
           {modal}
           <BackToTop />
           <AnalyticsTracker />
+          {/* iPhone-only "Share > Add to Home Screen" tip; browser-only, see AGENTS.md */}
+          <IosInstallBanner />
         </SupabaseAuthProvider>
       </body>
     </html>
