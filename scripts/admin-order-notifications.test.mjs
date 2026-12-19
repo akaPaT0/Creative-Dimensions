@@ -231,3 +231,27 @@ test("quote notification is private, has no quote content and does not claim Wha
   assert.equal(notice.url, "/admin/analytics");
   assert.deepEqual(JSON.parse(JSON.stringify(notice.data)), { intent: "quote_start" });
 });
+
+test("a new review reaches only the pinned admin's Android app as an FCM push on the orders channel", async () => {
+  const notices = [];
+  const alerts = load("../app/lib/notify/admin-orders.ts", {
+    "@/app/lib/supabase/auth-server": { isShopAdmin: (user) => user.isAdmin },
+    "@/app/lib/supabase/admin": { supabaseAdmin: { auth: { admin: {
+      getUserById: async () => ({ data: { user: { id: adminId, isAdmin: true } }, error: null }),
+    } } } },
+    "./index": { notifyUser: async (...args) => notices.push(args) },
+  }, { CD_ADMIN_USER_ID: adminId });
+  await alerts.notifyShopAdminOfReview(4);
+  await alerts.notifyShopAdminOfReview(9);
+  assert.equal(notices.length, 2);
+  const [recipient, notice, platform] = notices[0];
+  assert.equal(recipient, adminId);
+  assert.equal(platform, "android");
+  assert.equal(notice.title, "New review ★★★★☆");
+  assert.equal(notices[1][1].title, "New review ★★★★★");
+  assert.equal(notice.url, "/admin?tab=reviews");
+  const fcm = contract.buildFcmMessage("synthetic-token", contract.buildPushPayload("inbox-id", notice), "https://shop.example").message;
+  assert.equal(fcm.android.priority, "high");
+  assert.equal(fcm.android.notification.channel_id, "orders");
+  assert.ok(fcm.notification.title, "A notification payload lets Android show it with the app closed");
+});

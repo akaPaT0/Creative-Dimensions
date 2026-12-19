@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { enforceRateLimits, getClientIp } from "@/app/lib/security/rate-limiter";
 import { verifyTurnstileToken } from "@/app/lib/security/turnstile";
 import { parseReviewInput } from "@/app/lib/reviews";
@@ -9,6 +9,7 @@ import { InvalidReviewPhoto, prepareReviewPhoto } from "@/app/lib/review-photo-p
 import { fetchApprovedReviews, insertReview } from "@/app/lib/supabase/review-store";
 import { uploadReviewPhotos } from "@/app/lib/supabase/review-photo-store";
 import { telegramNotify } from "@/app/lib/telegram";
+import { notifyShopAdminOfReview } from "@/app/lib/notify/admin-orders";
 
 export const runtime = "nodejs";
 
@@ -83,6 +84,15 @@ export async function POST(req: Request) {
     }
 
     const r = parsed.review;
+    // Push the owner's phone from the server (see notifyShopAdminOfReview): the
+    // app's own background check can't be relied on once the app sits closed.
+    after(async () => {
+      try {
+        await notifyShopAdminOfReview(r.rating);
+      } catch {
+        console.error("Review saved but admin notification failed");
+      }
+    });
     await telegramNotify(
       [
         `⭐ New review waiting for approval (${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)})`,

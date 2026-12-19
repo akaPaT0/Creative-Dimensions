@@ -42,3 +42,22 @@ export function notifyShopAdminOfQuoteStart() {
     data: { intent: "quote_start" },
   });
 }
+
+// New reviews reach the owner as a real FCM push, sent by the website the moment
+// the review is saved. Do NOT move this back to the Android app's 15-minute
+// background check (AdminAlertsWorker): Android delays that check to about once a
+// day once the app hasn't been opened for a while (App Standby buckets), so the
+// owner stopped getting review alerts after leaving the app closed for a day.
+// FCM high-priority messages with a notification payload are shown by Android
+// even when the app is closed.
+export function notifyShopAdminOfReview(rating: number) {
+  const stars = Math.min(5, Math.max(0, Math.round(rating)));
+  return notifyShopAdmin({
+    kind: "order", // Use the existing Android transactional channel, not promos.
+    title: `New review ${"★".repeat(stars)}${"☆".repeat(5 - stars)}`,
+    body: "A new review is waiting for approval in Admin.",
+    url: "/admin?tab=reviews",
+    image_url: null,
+    data: { intent: "review" },
+  });
+}

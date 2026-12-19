@@ -7,6 +7,11 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 - The shop has an Android app (`com.creativedimensionslb.shop`, code under `android/` on the `codex/android-beta` branch). It reads `/api/products` (and keeps its last good copy when that call fails), `/api/orders`, `/api/addresses`, `/api/profile`, `/api/reviews`, `/api/promocodes`, `/api/notifications/*`, `/api/a`, `/api/account/delete` and some `/api/admin/*` routes, and opens `/shop/...` links through app links (`public/.well-known/assetlinks.json`).
 - Before changing any of those routes, their response shape or status codes, caching, `assetlinks.json` or product URLs, check what the app expects. Don't break the app to fix the website.
 
+## Owner alerts on the Android app come from the server
+
+- New orders, custom-quote starts and new reviews reach the owner's phone as FCM pushes that the website sends (`app/lib/notify/admin-orders.ts`, called from `app/api/orders`, `app/api/custom-request` and `app/api/reviews`). Keep them server-side, high priority and with a `notification` payload, so Android shows them even when the app has been closed for days.
+- Don't rely on the app's 15-minute background check (`AdminAlertsWorker` in the Android code) for owner alerts. Android delays that check to about once a day when the app hasn't been opened for a while, which is why review alerts stopped arriving in December 2026. It's only a backup.
+
 ## iPhone customers use the website as an app (no App Store app)
 
 - There is no iOS App Store app on purpose: the owner won't pay Apple's $99 a year. iPhone customers add the shop to their home screen from Safari (Share > Add to Home Screen) and it opens full screen like an app. This is set up by `app/manifest.ts` (`display: "standalone"`), `appleWebApp` and `icons.apple` in `app/layout.tsx`, `public/apple-touch-icon.png` (180 px) and `public/icons/` (192 px, 512 px and a 512 px maskable icon).
