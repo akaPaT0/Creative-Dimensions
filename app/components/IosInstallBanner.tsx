@@ -12,6 +12,9 @@
 //   pages stay static (free plan) and crawlers and AI bots never see or get blocked by it.
 // - Closing it is remembered in localStorage for DISMISS_DAYS.
 // - Hidden on pages where it would get in the way of buying or signing in.
+// - Sits at the TOP, just under the header (z-[45], below the header's z-50 so the mobile menu
+//   covers it). Never at the bottom: the shop's mobile Filter button and filter sheet, the
+//   back-to-top button and the music player all live at the bottom of the screen.
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -32,6 +35,9 @@ function isIosSafariInBrowser() {
   const iOS = /iPhone|iPad|iPod/.test(ua)
     || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   if (!iOS) return false;
+  // Must be real Safari: Safari's user agent has both "Version/" and "Safari/". In-app web views
+  // often have neither, and Chrome/Firefox/Edge on iPhone have no "Version/".
+  if (!/Version\/[\d.]+/.test(ua) || !/Safari\//.test(ua)) return false;
   // Other browsers and in-app browsers on iPhone have different (or no) Add to Home Screen steps.
   if (/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|YaBrowser|FBAN|FBAV|Instagram|Line\/|GSA\/|Snapchat|TikTok|musical_ly|BytedanceWebview|Twitter|Pinterest/i.test(ua)) {
     return false;
@@ -78,7 +84,7 @@ export default function IosInstallBanner() {
     <div
       role="dialog"
       aria-label="Add Creative Dimensions to your home screen"
-      className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[95] mx-auto max-w-md rounded-2xl border border-white/15 bg-[#161619]/95 p-4 text-white shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md"
+      className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[45] mx-auto max-w-md lg:top-24 rounded-2xl border border-white/15 bg-[#161619]/95 p-4 text-white shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md"
     >
       <div className="flex items-start gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element -- small static icon, no optimizer (free plan) */}
