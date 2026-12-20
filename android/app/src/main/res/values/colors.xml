@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Matches the dark corners of the Play Store icon. -->
-    <color name="cd_launcher_background">#020202</color>
+    <!-- Matches the navy background of the official icon (Dec 2026). -->
+    <color name="cd_launcher_background">#0A121D</color>
 </resources>

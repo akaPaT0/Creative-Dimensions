@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Play Store icon, inset into the adaptive icon's visible area (72 of 108 dp).
-     CHRISTMAS 2026: points to launcher_full_christmas (Santa hat on the current icon). In the first update
-     after January 7 2027, point it back to @drawable/launcher_full. See AGENTS.md "Holiday theme". -->
+<!-- The app icon, inset into the adaptive icon's visible area (72 of 108 dp).
+     CHRISTMAS 2026: the owner's own Christmas icon (launcher_full_christmas). In the first update after
+     January 5 2027, point this to @drawable/launcher_full_official (the owner's official icon).
+     Not launcher_full: that is an older icon. See android/AGENTS.md "Holiday theme". -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/launcher_full_christmas"
     android:inset="18dp" />

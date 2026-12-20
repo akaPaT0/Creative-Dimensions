@@ -51,7 +51,7 @@ internal object HolidayTheme {
     /** Set to false to remove the snow and the hat everywhere. */
     const val ENABLED = true
     private val START = ZonedDateTime.parse("2026-12-01T00:00:00+02:00").toInstant()
-    private val END = ZonedDateTime.parse("2027-01-07T00:00:00+02:00").toInstant()
+    private val END = ZonedDateTime.parse("2027-01-06T00:00:00+02:00").toInstant() // shows through Jan 5 (owner)
 
     fun isLive(now: java.time.Instant = java.time.Instant.now()): Boolean =
         ENABLED && !now.isBefore(START) && now.isBefore(END)
