@@ -160,7 +160,7 @@ export default function Navbar() {
             >
               Creative Dimensions
             </Link>
-            <HolidayHat className="-left-2 -top-3 w-8 -rotate-[18deg]" />
+            <HolidayHat className="-left-1.5 -top-3 w-9 -rotate-[16deg]" />
           </span>
 
           <div className="ml-auto flex items-center gap-8 text-sm">
@@ -222,7 +222,7 @@ export default function Navbar() {
             >
               Creative Dimensions
             </Link>
-            <HolidayHat className="-left-1.5 -top-2.5 w-5 -rotate-[18deg]" />
+            <HolidayHat className="-left-1 -top-2 w-6 -rotate-[16deg]" />
           </span>
 
           <div className="flex items-center gap-2 shrink-0">

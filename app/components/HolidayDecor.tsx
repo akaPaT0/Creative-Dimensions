@@ -115,10 +115,10 @@ export function HolidayHat({ className = "" }: { className?: string }) {
       className={`pointer-events-none absolute ${className}`}
       aria-hidden="true"
     >
-      <path d="M4 25 C8 10 18 3 30 6 C34 7 36 12 35 16 C30 12 24 12 20 15 C16 18 14 22 14 25 Z" fill="#D7263D" />
-      <path d="M30 6 C34 7 36 12 35 16 C33 14 31 13 29 13 Z" fill="#A61B2F" />
-      <rect x="1" y="23" width="17" height="7" rx="3.5" fill="#F4F4F4" />
-      <circle cx="35.5" cy="17.5" r="3.6" fill="#F4F4F4" />
+      <path d="M5 24 Q 12 7 25 4 Q 31 11 33 24 Z" fill="#D7263D" />
+      <path d="M25 4 Q 31 11 33 24 L 27 24 Q 27 13 25 4 Z" fill="#A61B2F" />
+      <rect x="1" y="21" width="35" height="8" rx="4" fill="#F4F4F4" />
+      <circle cx="25" cy="5" r="4" fill="#F4F4F4" />
     </svg>
   );
 }
