@@ -23,6 +23,7 @@ import AdminShortcutFab from "./AdminShortcutFab";
 import AuthModal from "./AuthModal";
 import { useIsAdmin, useSupabaseAuth } from "@/app/lib/supabase/auth-client";
 import NotificationBell from "./NotificationBell";
+import { HolidayHat, HolidayLights } from "./HolidayDecor";
 
 const CART_STORAGE_KEY = "cd_cart_v1";
 const CART_UPDATED_EVENT = "cd-cart-updated";
@@ -149,15 +150,18 @@ export default function Navbar() {
         }`}
       >
         <div className="mx-auto w-full max-w-[1700px] px-4 sm:px-6 lg:px-10 2xl:px-16 py-4 flex items-center">
-          <Link
-            href="/"
-            className={`${ubuntu.className} text-[30px] font-semibold tracking-tight
-              bg-gradient-to-r from-[#FF8B64] to-[#3BC7C4]
-              hover:from-[#3BC7C4] hover:to-[#FF8B64]
-              bg-clip-text text-transparent transition px-1 py-0.5 inline-flex items-center`}
-          >
-            Creative Dimensions
-          </Link>
+          <span className="relative inline-flex">
+            <Link
+              href="/"
+              className={`${ubuntu.className} text-[30px] font-semibold tracking-tight
+                bg-gradient-to-r from-[#FF8B64] to-[#3BC7C4]
+                hover:from-[#3BC7C4] hover:to-[#FF8B64]
+                bg-clip-text text-transparent transition px-1 py-0.5 inline-flex items-center`}
+            >
+              Creative Dimensions
+            </Link>
+            <HolidayHat className="-left-2 -top-3 w-8 -rotate-[18deg]" />
+          </span>
 
           <div className="ml-auto flex items-center gap-8 text-sm">
             <Link href="/about" className="text-white hover:opacity-70 transition">
@@ -197,6 +201,7 @@ export default function Navbar() {
             <AuthButtons onSignIn={() => setAuthOpen(true)} />
           </div>
         </div>
+        <HolidayLights count={36} />
       </nav>
 
       {/* Mobile Nav */}
@@ -208,14 +213,17 @@ export default function Navbar() {
         }`}
       >
         <div className="mx-auto w-full px-4 py-3.5 flex items-center justify-between gap-3">
-          <Link
-            href="/"
-            className={`${ubuntu.className} font-semibold tracking-tight
-              bg-gradient-to-r from-[#FF8B64] to-[#3BC7C4]
-              bg-clip-text text-transparent transition text-base sm:text-lg truncate shrink min-w-0 px-1 py-0.5 inline-flex items-center`}
-          >
-            Creative Dimensions
-          </Link>
+          <span className="relative inline-flex min-w-0 shrink">
+            <Link
+              href="/"
+              className={`${ubuntu.className} font-semibold tracking-tight
+                bg-gradient-to-r from-[#FF8B64] to-[#3BC7C4]
+                bg-clip-text text-transparent transition text-base sm:text-lg truncate shrink min-w-0 px-1 py-0.5 inline-flex items-center`}
+            >
+              Creative Dimensions
+            </Link>
+            <HolidayHat className="-left-1.5 -top-2.5 w-5 -rotate-[18deg]" />
+          </span>
 
           <div className="flex items-center gap-2 shrink-0">
             <NotificationBell mobile />
@@ -253,6 +261,7 @@ export default function Navbar() {
         >
           <MobileMenuContent onClose={() => setOpen(false)} onSignIn={() => setAuthOpen(true)} />
         </div>
+        {!open && <HolidayLights count={16} />}
       </nav>
 
       <AdminShortcutFab />

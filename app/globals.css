@@ -109,3 +109,64 @@ body {
     animation: none !important;
   }
 }
+
+/* Holiday theme (Christmas). Switch and dates: app/lib/holiday-theme.ts. See AGENTS.md. */
+@keyframes holidaySnow {
+  from {
+    transform: translate3d(0, -10vh, 0);
+  }
+  to {
+    transform: translate3d(var(--drift, 0px), 110vh, 0);
+  }
+}
+
+.holiday-flake {
+  position: absolute;
+  top: 0;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.7);
+  animation-name: holidaySnow;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@keyframes holidayTwinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.holiday-lights::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 1px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.holiday-bulb {
+  position: relative;
+  top: 1px;
+  width: 6px;
+  height: 9px;
+  border-radius: 45% 45% 50% 50%;
+  background: var(--bulb);
+  box-shadow: 0 0 6px var(--bulb), 0 0 12px var(--bulb);
+  animation: holidayTwinkle 2.4s ease-in-out infinite;
+}
+
+.holiday-bulb:nth-child(even) {
+  top: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holiday-flake {
+    animation: none;
+    transform: translate3d(0, calc(var(--rest, 50) * 1vh), 0);
+  }
+  .holiday-bulb {
+    animation: none;
+  }
+}
