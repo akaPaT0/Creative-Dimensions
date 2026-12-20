@@ -111,62 +111,92 @@ body {
 }
 
 /* Holiday theme (Christmas). Switch and dates: app/lib/holiday-theme.ts. See AGENTS.md. */
-@keyframes holidaySnow {
+@keyframes holidayFall {
   from {
-    transform: translate3d(0, -10vh, 0);
+    transform: translate3d(0, -6vh, 0);
   }
   to {
-    transform: translate3d(var(--drift, 0px), 110vh, 0);
+    transform: translate3d(0, 106vh, 0);
   }
 }
 
-.holiday-flake {
+@keyframes holidaySway {
+  from {
+    transform: translate3d(calc(var(--sway, 16px) * -1), 0, 0);
+  }
+  to {
+    transform: translate3d(var(--sway, 16px), 0, 0);
+  }
+}
+
+@keyframes holidaySpin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+.holiday-frost {
+  background: radial-gradient(ellipse 70% 60% at 50% 0%, rgba(170, 210, 255, 0.09) 0%, rgba(170, 210, 255, 0) 70%);
+}
+
+.holiday-fall {
   position: absolute;
   top: 0;
-  border-radius: 9999px;
-  background: #ffffff;
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.7);
-  animation-name: holidaySnow;
+  animation-name: holidayFall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
   will-change: transform;
 }
 
-@keyframes holidayTwinkle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+.holiday-flake {
+  display: block;
+  border-radius: 9999px;
+  animation-name: holidaySway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
 }
 
-.holiday-lights::before {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  top: 1px;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.18);
+/* Far: tiny crisp dots. */
+.holiday-flake-far {
+  background: #ffffff;
 }
 
-.holiday-bulb {
-  position: relative;
-  top: 1px;
-  width: 6px;
-  height: 9px;
-  border-radius: 45% 45% 50% 50%;
-  background: var(--bulb);
-  box-shadow: 0 0 6px var(--bulb), 0 0 12px var(--bulb);
-  animation: holidayTwinkle 2.4s ease-in-out infinite;
+/* Mid: soft round flakes with a glow. */
+.holiday-flake-mid {
+  background: radial-gradient(circle, #ffffff 0%, rgba(255, 255, 255, 0.85) 45%, rgba(255, 255, 255, 0) 72%);
+  box-shadow: 0 0 6px rgba(220, 235, 255, 0.55);
 }
 
-.holiday-bulb:nth-child(even) {
-  top: 3px;
+/* Near: big out-of-focus bokeh flakes passing close to the camera. */
+.holiday-flake-near {
+  background: radial-gradient(circle, rgba(235, 244, 255, 0.95) 0%, rgba(235, 244, 255, 0.45) 45%, rgba(235, 244, 255, 0) 70%);
+  filter: blur(1.5px);
+}
+
+/* Crystal: real six-armed snowflakes that turn slowly as they fall. */
+.holiday-flake-crystal {
+  border-radius: 0;
+  animation-name: holidaySway, holidaySpin;
+  animation-timing-function: ease-in-out, linear;
+  animation-direction: alternate, normal;
+  filter: drop-shadow(0 0 3px rgba(200, 225, 255, 0.8));
+}
+
+/* Santa hat on the logo's "C", sized in em so it scales with the logo. */
+.holiday-hat {
+  width: 0.92em;
+  left: -0.14em;
+  top: -0.34em;
+  rotate: -16deg;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .holiday-flake {
+  .holiday-fall {
     animation: none;
     transform: translate3d(0, calc(var(--rest, 50) * 1vh), 0);
   }
-  .holiday-bulb {
+  .holiday-flake {
     animation: none;
   }
 }
