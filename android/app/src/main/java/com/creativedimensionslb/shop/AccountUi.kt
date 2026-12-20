@@ -309,6 +309,7 @@ internal fun CheckoutSheet(
     var promo by remember { mutableStateOf<Promo?>(null) }
     var promoMessage by remember { mutableStateOf<String?>(null) }
     var checkingPromo by remember { mutableStateOf(false) }
+    var appPromo by remember { mutableStateOf<AppPromo?>(null) }
     var placing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var placed by remember { mutableStateOf<Order?>(null) }
@@ -326,8 +327,10 @@ internal fun CheckoutSheet(
         }
     }
 
+    LaunchedEffect(Unit) { appPromo = account.appPromo() }
+
     val subtotal = lines.sumOf { it.cents * it.quantity }
-    val (discount, shipping) = runCatching { promo?.apply(subtotal, DELIVERY_CENTS) ?: (0L to DELIVERY_CENTS) }.getOrDefault(0L to DELIVERY_CENTS)
+    val (discount, shipping, appDiscountWon) = checkoutDiscount(subtotal, DELIVERY_CENTS, promo, appPromo)
     val cartTotal = subtotal - discount + shipping
     LaunchedEffect(cartTotal, selected) { confirmedTotal = null }
     val total = confirmedTotal ?: cartTotal
@@ -447,7 +450,12 @@ internal fun CheckoutSheet(
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CD.w(.03f)).border(1.dp, CD.w(.08f), RoundedCornerShape(16.dp))
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 DetailRow("Subtotal", usd(subtotal))
-                if (discount > 0) DetailRow("Discount", "−" + usd(discount))
+                if (discount > 0) {
+                    val pct = appPromo?.percent?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
+                    DetailRow(if (appDiscountWon) "App discount ($pct%)" else "Discount", "−" + usd(discount))
+                }
+                if (appDiscountWon && promo != null) Text("The app discount saves you more, so it's used instead of your code.",
+                    color = CD.w(.45f), fontSize = 12.sp, lineHeight = 17.sp)
                 DetailRow("Delivery", if (shipping == 0L) "Free" else usd(shipping))
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                     Text("Total", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)

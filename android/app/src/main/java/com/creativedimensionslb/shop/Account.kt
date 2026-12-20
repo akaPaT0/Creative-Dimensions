@@ -97,6 +97,26 @@ internal data class Promo(val code: String, val label: String, val type: String,
     }
 }
 
+/**
+ * The app-only discount (website: app/lib/app-promo.ts, AGENTS.md "App-only discount").
+ * Same rule as the server in app/api/orders/route.ts: [percent]% of the items subtotal, rounded to the
+ * cent, never the delivery fee, and it doesn't stack with a promo code (whichever saves more wins).
+ * The server recalculates it; it only applies to orders sent with the X-CD-Client header.
+ */
+internal data class AppPromo(val enabled: Boolean, val percent: Double, val code: String) {
+    fun discountCents(subtotalCents: Long): Long =
+        if (!enabled || percent <= 0) 0L else (subtotalCents * percent / 100.0).roundToLong().coerceIn(0L, subtotalCents)
+}
+
+/** Discount, delivery and whether the app discount won, exactly like the server picks them. */
+internal fun checkoutDiscount(subtotalCents: Long, deliveryCents: Long, promo: Promo?, appPromo: AppPromo?): Triple<Long, Long, Boolean> {
+    val (codeDiscount, codeShipping) = runCatching { promo?.apply(subtotalCents, deliveryCents) ?: (0L to deliveryCents) }
+        .getOrDefault(0L to deliveryCents)
+    val app = appPromo?.discountCents(subtotalCents) ?: 0L
+    val codeSaving = codeDiscount + (deliveryCents - codeShipping)
+    return if (app > 0 && app >= codeSaving) Triple(app, deliveryCents, true) else Triple(codeDiscount, codeShipping, false)
+}
+
 private fun Double.clean() = if (this % 1.0 == 0.0) toLong().toString() else "%.2f".format(this)
 
 /** Keeps the sign-in tokens encrypted with a key that never leaves this phone's keystore. */
@@ -522,6 +542,16 @@ internal class ShopAccount(context: Context) {
         lock.withLock { session = null; store.save(null) }
     }
 
+    /** Whether the app-only discount is on (static file on the website). Null when it can't be read. */
+    suspend fun appPromo(): AppPromo? = withContext(Dispatchers.IO) {
+        runCatching {
+            val reply = call("GET", "$SHOP_ORIGIN/api/app-promo")
+            if (reply.status != 200) return@runCatching null
+            val j = reply.json()
+            AppPromo(j.optBoolean("enabled", false), j.optDouble("percent", 0.0), j.optString("code", "APP20"))
+        }.getOrNull()
+    }
+
     /** Looks up one promo code. Public, no sign-in needed. */
     suspend fun promo(code: String): Promo? = withContext(Dispatchers.IO) {
         val reply = call("GET", "$SHOP_ORIGIN/api/promocodes?code=${enc(code.trim().uppercase())}")
@@ -567,7 +597,8 @@ internal class ShopAccount(context: Context) {
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
         val key = pending.getString("key", null)?.takeIf { pending.getString("digest", null) == digest }
             ?: UUID.randomUUID().toString().also { pending.edit().putString("key", it).putString("digest", digest).apply() }
-        val headers = mapOf("Idempotency-Key" to key) + Analytics.orderHeaders()
+        // X-CD-Client tells the shop this order comes from the app, so the app-only discount applies (server-side).
+        val headers = mapOf("Idempotency-Key" to key, "X-CD-Client" to "android/${BuildConfig.VERSION_CODE}") + Analytics.orderHeaders()
         val reply = try { api("POST", "/api/orders", text, headers) } catch (e: ShopError) {
             if (e.status == 401) pending.edit().clear().apply()
             throw e
