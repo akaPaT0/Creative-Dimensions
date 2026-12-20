@@ -32,7 +32,7 @@ const HIDDEN_PATHS = [
 const noop = () => () => {};
 
 function isAndroidBrowser() {
-  if (!/Android/i.test(navigator.userAgent)) return false;
+  // DEMO ONLY: show on any browser for a screenshot. Never merge.
   // Already installed as a home-screen web app: it's still the website, but don't nag inside it.
   return !matchMedia("(display-mode: standalone)").matches;
 }
