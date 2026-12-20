@@ -152,6 +152,7 @@ export default function Navbar() {
         <div className="mx-auto w-full max-w-[1700px] px-4 sm:px-6 lg:px-10 2xl:px-16 py-4 flex items-center">
           <Link
             href="/"
+            aria-label="Creative Dimensions"
             className={`${ubuntu.className} text-[30px] font-semibold tracking-tight
               bg-gradient-to-r from-[#FF8B64] to-[#3BC7C4]
               hover:from-[#3BC7C4] hover:to-[#FF8B64]
@@ -212,6 +213,7 @@ export default function Navbar() {
         <div className="mx-auto w-full px-4 py-3.5 flex items-center justify-between gap-3">
           <Link
             href="/"
+            aria-label="Creative Dimensions"
             // overflow-x clip (not hidden) keeps the ellipsis but lets the Christmas hat stick out above.
             className={`${ubuntu.className} font-semibold tracking-tight
               bg-gradient-to-r from-[#FF8B64] to-[#3BC7C4]

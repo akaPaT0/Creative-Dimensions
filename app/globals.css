@@ -185,10 +185,10 @@ body {
 
 /* Santa hat on the logo's "C", sized in em so it scales with the logo. */
 .holiday-hat {
-  width: 0.92em;
-  left: -0.14em;
-  top: -0.34em;
-  rotate: -16deg;
+  width: 1em;
+  left: -0.06em;
+  top: -0.22em;
+  rotate: -12deg;
 }
 
 @media (prefers-reduced-motion: reduce) {

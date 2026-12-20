@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useHolidayTheme } from "@/app/lib/holiday-theme";
 
 type Sparkle = {
   size: number;
@@ -22,6 +23,8 @@ function makeSparkles(count: number, sizeMin: number, sizeMax: number): Sparkle[
 
 export default function Background() {
   const [sparkles, setSparkles] = useState<Sparkle[]>([]);
+  // While the Christmas snow is on (app/lib/holiday-theme.ts), the orange sparkles step aside.
+  const holiday = useHolidayTheme();
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 640px)");
@@ -53,7 +56,7 @@ export default function Background() {
 
       {/* GPU-composited Sparkles */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        {sparkles.map((s, i) => (
+        {!holiday && sparkles.map((s, i) => (
           <span
             key={i}
             className="absolute animate-pulse"

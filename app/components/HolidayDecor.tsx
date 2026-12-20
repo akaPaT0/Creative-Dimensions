@@ -39,10 +39,10 @@ type LayerConfig = {
 };
 
 const LAYERS: Record<Layer, LayerConfig> = {
-  far: { desktop: 36, phone: 18, size: [1.5, 3], fall: [22, 32], opacity: [0.25, 0.5] },
-  mid: { desktop: 20, phone: 10, size: [3, 5], fall: [14, 20], opacity: [0.45, 0.75] },
-  near: { desktop: 7, phone: 4, size: [10, 18], fall: [9, 13], opacity: [0.16, 0.3] },
-  crystal: { desktop: 6, phone: 3, size: [12, 20], fall: [12, 18], opacity: [0.45, 0.7] },
+  far: { desktop: 44, phone: 24, size: [1.5, 3], fall: [22, 32], opacity: [0.35, 0.65] },
+  mid: { desktop: 26, phone: 14, size: [3.5, 6.5], fall: [14, 20], opacity: [0.65, 0.95] },
+  near: { desktop: 8, phone: 5, size: [12, 22], fall: [9, 13], opacity: [0.22, 0.38] },
+  crystal: { desktop: 8, phone: 4, size: [13, 22], fall: [12, 18], opacity: [0.55, 0.85] },
 };
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -141,11 +141,12 @@ export function HolidayHat() {
   const live = useHolidayTheme();
   if (!live) return null;
   return (
-    <svg viewBox="0 0 40 32" className="holiday-hat pointer-events-none absolute" aria-hidden="true">
-      <path d="M5 24 Q 12 7 25 4 Q 31 11 33 24 Z" fill="#D7263D" />
-      <path d="M25 4 Q 31 11 33 24 L 27 24 Q 27 13 25 4 Z" fill="#A61B2F" />
-      <rect x="1" y="21" width="35" height="8" rx="4" fill="#F4F4F4" />
-      <circle cx="25" cy="5" r="4" fill="#F4F4F4" />
+    <svg viewBox="0 0 40 34" className="holiday-hat pointer-events-none absolute" aria-hidden="true">
+      {/* Floppy hat: tip droops to the right with the pom-pom hanging. */}
+      <path d="M4 27 C 8 12 20 4 31 8 C 35 10 36 15 34 20 C 30 15 25 14 22 17 C 20 20 21 24 22 27 Z" fill="#D7263D" />
+      <path d="M31 8 C 35 10 36 15 34 20 C 33 17 31 15 29 14 C 30 12 31 10 31 8 Z" fill="#A61B2F" />
+      <rect x="1" y="24" width="26" height="8" rx="4" fill="#F4F4F4" />
+      <circle cx="34" cy="21" r="4" fill="#F4F4F4" />
     </svg>
   );
 }
