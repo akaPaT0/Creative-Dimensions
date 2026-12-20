@@ -3,124 +3,255 @@
 // Christmas decorations, controlled by app/lib/holiday-theme.ts (on/off switch + dates).
 // See AGENTS.md "Holiday theme".
 //
-// - Snowfall in depth layers: far (tiny, dim, slow), mid, near (big soft bokeh flakes) and a
-//   few crystal snowflakes that turn slowly. Each flake falls and sways on its own.
-// - Sits BEHIND the page content (z-index -9, just above Background's -10), so it never
-//   covers text, buttons, the mobile Filter button or the music player, and never catches
-//   taps (pointer-events: none).
-// - CSS-only animation of transform (GPU). About half the flakes on phones.
-// - prefers-reduced-motion: flakes stay still (see globals.css).
+// Snow: ONE <canvas> drawn with requestAnimationFrame. This replaced an earlier version made of
+// ~90 animated DOM elements with CSS blur, which lagged on Android (Dec 20 2026). Rules:
+// - Falls OVER the page content (owner's choice): z-index 40, above the page and its sticky bars,
+//   below the phone header (50), the iPhone install banner (45) and popups/modals (70+).
+//   pointer-events: none, so every tap goes through to the page.
+// - The site's own background (Background.tsx, orange sparkles) stays as it is.
+// - No CSS filter/blur and no per-frame gradients: each flake look is drawn ONCE into a small
+//   sprite canvas, then copied with drawImage. Depth comes from size, speed and opacity.
+// - Fewer flakes on phones and on low-end devices, canvas resolution capped, 30 fps on phones
+//   and low-end devices. Stops completely while the tab is hidden.
+// - prefers-reduced-motion: one still frame, no animation.
 // - Rendered only in the browser after load: server HTML unchanged, no server work.
 
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useHolidayTheme } from "@/app/lib/holiday-theme";
 
-type Layer = "far" | "mid" | "near" | "crystal";
+type Kind = "dot" | "soft" | "bokeh" | "crystal";
 
 type Flake = {
-  layer: Layer;
-  left: string;
-  size: number;
-  fall: number;
-  fallDelay: string;
-  sway: string;
-  swayAmount: string;
-  opacity: number;
-  rest: number;
+  kind: Kind;
+  x: number;
+  y: number;
+  size: number; // CSS px
+  speed: number; // CSS px per second
+  alpha: number;
+  swayAmp: number;
+  swayFreq: number;
+  phase: number;
+  rot: number;
+  rotSpeed: number;
 };
 
-type LayerConfig = {
-  desktop: number;
-  phone: number;
-  size: [number, number];
-  fall: [number, number];
-  opacity: [number, number];
-};
-
-const LAYERS: Record<Layer, LayerConfig> = {
-  far: { desktop: 44, phone: 24, size: [1.5, 3], fall: [22, 32], opacity: [0.35, 0.65] },
-  mid: { desktop: 26, phone: 14, size: [3.5, 6.5], fall: [14, 20], opacity: [0.65, 0.95] },
-  near: { desktop: 8, phone: 5, size: [12, 22], fall: [9, 13], opacity: [0.22, 0.38] },
-  crystal: { desktop: 8, phone: 4, size: [13, 22], fall: [12, 18], opacity: [0.55, 0.85] },
+// Per kind: share of the flakes, size range, fall speed range (px/s), opacity range.
+const KINDS: Record<Kind, { share: number; size: [number, number]; speed: [number, number]; alpha: [number, number] }> = {
+  dot: { share: 0.5, size: [1.5, 3], speed: [18, 34], alpha: [0.35, 0.7] },
+  soft: { share: 0.32, size: [4, 7], speed: [38, 60], alpha: [0.6, 0.95] },
+  bokeh: { share: 0.08, size: [16, 28], speed: [70, 95], alpha: [0.12, 0.22] },
+  crystal: { share: 0.1, size: [13, 20], speed: [32, 50], alpha: [0.55, 0.85] },
 };
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
-function makeFlakes(desktop: boolean): Flake[] {
-  return (Object.keys(LAYERS) as Layer[]).flatMap((layer) => {
-    const cfg = LAYERS[layer];
-    const count = desktop ? cfg.desktop : cfg.phone;
-    return Array.from({ length: count }).map(() => {
-      const fall = rand(cfg.fall[0], cfg.fall[1]);
-      return {
-        layer,
-        left: `${rand(0, 100).toFixed(1)}%`,
-        size: Number(rand(cfg.size[0], cfg.size[1]).toFixed(1)),
-        fall,
-        // Negative delay: the screen is already full of snow when the page opens.
-        fallDelay: `-${rand(0, fall).toFixed(1)}s`,
-        sway: `${rand(3, 7).toFixed(1)}s`,
-        swayAmount: `${Math.round(rand(8, layer === "far" ? 16 : 34))}px`,
-        opacity: Number(rand(cfg.opacity[0], cfg.opacity[1]).toFixed(2)),
-        // Where the flake rests (in % of the screen height) when motion is reduced.
-        rest: Math.round(rand(2, 95)),
-      };
-    });
-  });
+function makeSprite(kind: Kind): HTMLCanvasElement {
+  const px = 64; // sprite drawn once at 64x64 and scaled down when copied
+  const c = document.createElement("canvas");
+  c.width = px;
+  c.height = px;
+  const g = c.getContext("2d");
+  if (!g) return c;
+  const r = px / 2;
+  if (kind === "crystal") {
+    g.translate(r, r);
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = 3;
+    g.lineCap = "round";
+    g.shadowColor = "rgba(200,225,255,0.9)";
+    g.shadowBlur = 6;
+    for (let i = 0; i < 6; i++) {
+      g.save();
+      g.rotate((i * Math.PI) / 3);
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(0, -r * 0.8);
+      g.moveTo(0, -r * 0.5);
+      g.lineTo(-r * 0.2, -r * 0.68);
+      g.moveTo(0, -r * 0.5);
+      g.lineTo(r * 0.2, -r * 0.68);
+      g.moveTo(0, -r * 0.25);
+      g.lineTo(-r * 0.14, -r * 0.38);
+      g.moveTo(0, -r * 0.25);
+      g.lineTo(r * 0.14, -r * 0.38);
+      g.stroke();
+      g.restore();
+    }
+    return c;
+  }
+  const grad = g.createRadialGradient(r, r, 0, r, r, r);
+  if (kind === "dot") {
+    grad.addColorStop(0, "rgba(255,255,255,1)");
+    grad.addColorStop(0.55, "rgba(255,255,255,1)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+  } else if (kind === "soft") {
+    grad.addColorStop(0, "rgba(255,255,255,1)");
+    grad.addColorStop(0.4, "rgba(240,247,255,0.9)");
+    grad.addColorStop(1, "rgba(220,235,255,0)");
+  } else {
+    // bokeh: big, out of focus, passing close to the camera
+    grad.addColorStop(0, "rgba(235,244,255,0.9)");
+    grad.addColorStop(0.5, "rgba(235,244,255,0.45)");
+    grad.addColorStop(1, "rgba(235,244,255,0)");
+  }
+  g.fillStyle = grad;
+  g.fillRect(0, 0, px, px);
+  return c;
 }
 
-const ARM = "M12 12 V2 M12 5.5 L9.6 3.4 M12 5.5 L14.4 3.4 M12 8.6 L10.2 7 M12 8.6 L13.8 7";
+function makeFlake(kind: Kind, w: number, h: number, anywhere: boolean): Flake {
+  const k = KINDS[kind];
+  const size = rand(k.size[0], k.size[1]);
+  return {
+    kind,
+    x: rand(0, w),
+    y: anywhere ? rand(-size, h) : -size - rand(0, h * 0.2),
+    size,
+    speed: rand(k.speed[0], k.speed[1]),
+    alpha: rand(k.alpha[0], k.alpha[1]),
+    swayAmp: rand(6, kind === "dot" ? 14 : 28),
+    swayFreq: rand(0.15, 0.4),
+    phase: rand(0, Math.PI * 2),
+    rot: rand(0, Math.PI * 2),
+    rotSpeed: kind === "crystal" ? rand(-0.6, 0.6) : 0,
+  };
+}
 
-function Crystal() {
-  // Six-armed snowflake.
-  return (
-    <svg viewBox="0 0 24 24" className="h-full w-full" fill="none" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round">
-      {[0, 60, 120, 180, 240, 300].map((deg) => (
-        <path key={deg} d={ARM} transform={`rotate(${deg} 12 12)`} />
-      ))}
-    </svg>
-  );
+function pickKind(): Kind {
+  let roll = Math.random();
+  for (const kind of Object.keys(KINDS) as Kind[]) {
+    roll -= KINDS[kind].share;
+    if (roll <= 0) return kind;
+  }
+  return "dot";
 }
 
 function Snowfall() {
-  const [flakes] = useState(() => makeFlakes(window.matchMedia("(min-width: 640px)").matches));
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const lowEnd = (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const sprites = {
+      dot: makeSprite("dot"),
+      soft: makeSprite("soft"),
+      bokeh: makeSprite("bokeh"),
+      crystal: makeSprite("crystal"),
+    };
+
+    let w = 0;
+    let h = 0;
+    let phone = true;
+    let flakes: Flake[] = [];
+
+    const resize = () => {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      phone = w < 768;
+      // Cap the canvas resolution: snow doesn't need full retina sharpness.
+      const dpr = Math.min(window.devicePixelRatio || 1, phone || lowEnd ? 1.5 : 2);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      let count = Math.round((w * h) / (phone ? 9000 : 12000));
+      count = Math.min(Math.max(count, 24), phone ? 55 : 110);
+      if (lowEnd) count = Math.round(count * 0.6);
+      if (flakes.length > count) flakes = flakes.slice(0, count);
+      while (flakes.length < count) flakes.push(makeFlake(pickKind(), w, h, true));
+    };
+
+    const draw = (t: number) => {
+      ctx.clearRect(0, 0, w, h);
+      for (const f of flakes) {
+        const x = f.x + Math.sin(t * f.swayFreq * Math.PI * 2 + f.phase) * f.swayAmp;
+        ctx.globalAlpha = f.alpha;
+        if (f.rotSpeed) {
+          ctx.save();
+          ctx.translate(x, f.y);
+          ctx.rotate(f.rot);
+          ctx.drawImage(sprites[f.kind], -f.size / 2, -f.size / 2, f.size, f.size);
+          ctx.restore();
+        } else {
+          ctx.drawImage(sprites[f.kind], x - f.size / 2, f.y - f.size / 2, f.size, f.size);
+        }
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    resize();
+
+    if (reduced) {
+      draw(0);
+      const onResize = () => {
+        resize();
+        draw(0);
+      };
+      window.addEventListener("resize", onResize);
+      return () => window.removeEventListener("resize", onResize);
+    }
+
+    const minFrameMs = phone || lowEnd ? 1000 / 30 : 0;
+    let raf = 0;
+    let last = 0;
+    let lastDraw = 0;
+
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      if (now - lastDraw < minFrameMs) return;
+      lastDraw = now;
+      // Clamp the step so flakes don't jump after a pause.
+      const dt = last ? Math.min((now - last) / 1000, 0.1) : 0;
+      last = now;
+      for (let i = 0; i < flakes.length; i++) {
+        const f = flakes[i];
+        f.y += f.speed * dt;
+        f.rot += f.rotSpeed * dt;
+        if (f.y - f.size > h) flakes[i] = makeFlake(f.kind, w, h, false);
+      }
+      draw(now / 1000);
+    };
+
+    const start = () => {
+      if (!raf && !document.hidden) {
+        last = 0;
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    const stop = () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    };
+    const onVisibility = () => (document.hidden ? stop() : start());
+
+    let resizeTimer = 0;
+    const onResize = () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(resize, 150);
+    };
+
+    start();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("resize", onResize);
+    return () => {
+      stop();
+      window.clearTimeout(resizeTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
 
   return (
-    <div className="fixed inset-0 z-[-9] overflow-hidden pointer-events-none" aria-hidden="true">
-      {/* Cold winter light from the top, under the snow. */}
-      <div className="holiday-frost absolute inset-x-0 top-0 h-[55vh]" />
-      {flakes.map((f, i) => (
-        <span
-          key={i}
-          className="holiday-fall"
-          style={
-            {
-              left: f.left,
-              animationDuration: `${f.fall.toFixed(1)}s`,
-              animationDelay: f.fallDelay,
-              "--rest": f.rest,
-            } as React.CSSProperties
-          }
-        >
-          <span
-            className={`holiday-flake holiday-flake-${f.layer}`}
-            style={
-              {
-                width: `${f.size}px`,
-                height: `${f.size}px`,
-                opacity: f.opacity,
-                animationDuration:
-                  f.layer === "crystal" ? `${f.sway}, ${(f.fall * 1.6).toFixed(1)}s` : f.sway,
-                "--sway": f.swayAmount,
-              } as React.CSSProperties
-            }
-          >
-            {f.layer === "crystal" ? <Crystal /> : null}
-          </span>
-        </span>
-      ))}
-    </div>
+    <canvas
+      ref={canvasRef}
+      className="fixed inset-0 z-[40] h-full w-full pointer-events-none"
+      aria-hidden="true"
+    />
   );
 }
 
