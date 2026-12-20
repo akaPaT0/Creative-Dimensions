@@ -38,8 +38,8 @@ type Flake = {
 
 // Per kind: share of the flakes, size range, fall speed range (px/s), opacity range.
 const KINDS: Record<Kind, { share: number; size: [number, number]; speed: [number, number]; alpha: [number, number] }> = {
-  dot: { share: 0.5, size: [1.5, 3], speed: [18, 34], alpha: [0.35, 0.7] },
-  soft: { share: 0.32, size: [4, 7], speed: [38, 60], alpha: [0.6, 0.95] },
+  dot: { share: 0.48, size: [2, 3.5], speed: [18, 34], alpha: [0.45, 0.8] },
+  soft: { share: 0.34, size: [5, 9], speed: [38, 60], alpha: [0.7, 0.95] },
   bokeh: { share: 0.08, size: [16, 28], speed: [70, 95], alpha: [0.12, 0.22] },
   crystal: { share: 0.1, size: [13, 20], speed: [32, 50], alpha: [0.55, 0.85] },
 };
@@ -159,8 +159,8 @@ function Snowfall() {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      let count = Math.round((w * h) / (phone ? 9000 : 12000));
-      count = Math.min(Math.max(count, 24), phone ? 55 : 110);
+      let count = Math.round((w * h) / (phone ? 7500 : 12000));
+      count = Math.min(Math.max(count, 30), phone ? 60 : 110);
       if (lowEnd) count = Math.round(count * 0.6);
       if (flakes.length > count) flakes = flakes.slice(0, count);
       while (flakes.length < count) flakes.push(makeFlake(pickKind(), w, h, true));
