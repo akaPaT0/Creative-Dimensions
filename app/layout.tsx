@@ -7,6 +7,7 @@ import { SupabaseAuthProvider } from "@/app/lib/supabase/auth-client";
 import BackToTop from "@/app/components/BackToTop";
 import AnalyticsTracker from "@/app/components/AnalyticsTracker";
 import IosInstallBanner from "@/app/components/IosInstallBanner";
+import AndroidAppBanner from "@/app/components/AndroidAppBanner";
 import HolidayDecor from "@/app/components/HolidayDecor";
 
 const geistSans = Geist({
@@ -101,6 +102,8 @@ export default function RootLayout({
           <AnalyticsTracker />
           {/* iPhone-only "Share > Add to Home Screen" tip; browser-only, see AGENTS.md */}
           <IosInstallBanner />
+          {/* Android-only "20% off in the app" card; off until APP_PROMO.enabled, see AGENTS.md */}
+          <AndroidAppBanner />
           {/* Christmas snowfall; on/off switch in app/lib/holiday-theme.ts, see AGENTS.md */}
           <HolidayDecor />
         </SupabaseAuthProvider>

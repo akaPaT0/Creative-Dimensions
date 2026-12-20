@@ -25,6 +25,7 @@ import { validatePersonalizationText } from "@/app/lib/product-personalization";
 import { analyticsIdsFromRequest, recordOrderPlaced } from "@/app/lib/analytics/server";
 import { notifyShopAdminOfOrder } from "@/app/lib/notify/admin-orders";
 import { slugify } from "@/app/lib/product-url";
+import { APP_PROMO, appPromoDiscountUSD, isAppPromoClient } from "@/app/lib/app-promo";
 
 type OrderRequestItem = {
   productId: string;
@@ -591,6 +592,19 @@ export async function POST(req: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Invalid promo code";
     return NextResponse.json({ error: message }, { status: 400 });
+  }
+
+  // App-only discount (off until APP_PROMO.enabled). Decided here on the server so
+  // the website can't claim it. It doesn't stack with a promo code: the customer gets
+  // whichever saves more. Items only, never the delivery fee. See AGENTS.md.
+  if (isAppPromoClient(req.headers)) {
+    const appDiscountUSD = appPromoDiscountUSD(subtotalUSD);
+    const codeSavingUSD = discountUSD + (baseShippingUSD - shippingUSD);
+    if (appDiscountUSD > 0 && appDiscountUSD >= codeSavingUSD) {
+      discountUSD = appDiscountUSD;
+      shippingUSD = baseShippingUSD;
+      appliedPromoCode = APP_PROMO.code;
+    }
   }
 
   const totalUSD = subtotalUSD - discountUSD + shippingUSD;
