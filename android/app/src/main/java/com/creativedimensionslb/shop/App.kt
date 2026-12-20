@@ -510,6 +510,10 @@ internal fun CreativeShop(data: ShopData, photos: CatalogPhotos, shortcut: Strin
                     }
                 }
 
+                // Christmas snow over the screens, under the top bar, tabs and sheets. Taps go through it.
+                // On/off and dates: HolidayTheme in HolidayDecor.kt. See AGENTS.md "Holiday theme".
+                HolidaySnow()
+
                 TopBar(page, product, tab, scrolled, cart.sumOf { it.quantity },
                     onBack = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) },
                     onCart = { go(Tab.Cart) }, onHome = { go(Tab.Home); scope.launch { homeState.animateScrollToItem(0) } })
@@ -615,8 +619,12 @@ private fun TopBar(page: Page?, product: Product?, tab: Tab, scrolled: Boolean, 
                 if (cartCount > 0) CountBadge(cartCount, Modifier.align(Alignment.TopEnd))
             }
         } else {
-            Text("Creative Dimensions", Modifier.padding(start = 4.dp).press(onHome), style = TextStyle(brush = CD.LogoGradient,
-                fontFamily = Ubuntu, fontWeight = FontWeight.Bold, fontSize = 19.sp, letterSpacing = Tight))
+            Box {
+                Text("Creative Dimensions", Modifier.padding(start = 4.dp).press(onHome), style = TextStyle(brush = CD.LogoGradient,
+                    fontFamily = Ubuntu, fontWeight = FontWeight.Bold, fontSize = 19.sp, letterSpacing = Tight))
+                // Christmas hat on the "C", sized and placed from the logo's font size like on the website.
+                HolidayHat(19.sp, startInset = 4.dp)
+            }
             Spacer(Modifier.weight(1f))
             if (tab != Tab.Cart) Box {
                 RoundBarButton(Lucide.Cart, "Cart", true, onCart)

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Play Store icon, inset into the adaptive icon's visible area (72 of 108 dp). -->
+<!-- The Play Store icon, inset into the adaptive icon's visible area (72 of 108 dp).
+     CHRISTMAS 2026: points to launcher_full_christmas (Santa hat + soft snow). In the first update
+     after January 7 2027, point it back to @drawable/launcher_full. See AGENTS.md "Holiday theme". -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/launcher_full"
+    android:drawable="@drawable/launcher_full_christmas"
     android:inset="18dp" />
