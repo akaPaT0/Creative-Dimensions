@@ -23,6 +23,7 @@ import AdminShortcutFab from "./AdminShortcutFab";
 import AuthModal from "./AuthModal";
 import { useIsAdmin, useSupabaseAuth } from "@/app/lib/supabase/auth-client";
 import NotificationBell from "./NotificationBell";
+import { HolidayHat } from "./HolidayDecor";
 
 const CART_STORAGE_KEY = "cd_cart_v1";
 const CART_UPDATED_EVENT = "cd-cart-updated";
@@ -151,12 +152,14 @@ export default function Navbar() {
         <div className="mx-auto w-full max-w-[1700px] px-4 sm:px-6 lg:px-10 2xl:px-16 py-4 flex items-center">
           <Link
             href="/"
+            aria-label="Creative Dimensions"
             className={`${ubuntu.className} text-[30px] font-semibold tracking-tight
               bg-gradient-to-r from-[#FF8B64] to-[#3BC7C4]
               hover:from-[#3BC7C4] hover:to-[#FF8B64]
               bg-clip-text text-transparent transition px-1 py-0.5 inline-flex items-center`}
           >
-            Creative Dimensions
+            {/* Christmas hat sits on the "C"; see app/lib/holiday-theme.ts */}
+            <span className="relative">C<HolidayHat /></span>reative Dimensions
           </Link>
 
           <div className="ml-auto flex items-center gap-8 text-sm">
@@ -210,11 +213,13 @@ export default function Navbar() {
         <div className="mx-auto w-full px-4 py-3.5 flex items-center justify-between gap-3">
           <Link
             href="/"
+            aria-label="Creative Dimensions"
+            // overflow-x clip (not hidden) keeps the ellipsis but lets the Christmas hat stick out above.
             className={`${ubuntu.className} font-semibold tracking-tight
               bg-gradient-to-r from-[#FF8B64] to-[#3BC7C4]
-              bg-clip-text text-transparent transition text-base sm:text-lg truncate shrink min-w-0 px-1 py-0.5 inline-flex items-center`}
+              bg-clip-text text-transparent transition text-base sm:text-lg whitespace-nowrap text-ellipsis [overflow-x:clip] [overflow-y:visible] shrink min-w-0 px-1 py-0.5 inline-flex items-center`}
           >
-            Creative Dimensions
+            <span className="relative">C<HolidayHat /></span>reative Dimensions
           </Link>
 
           <div className="flex items-center gap-2 shrink-0">

@@ -109,3 +109,94 @@ body {
     animation: none !important;
   }
 }
+
+/* Holiday theme (Christmas). Switch and dates: app/lib/holiday-theme.ts. See AGENTS.md. */
+@keyframes holidayFall {
+  from {
+    transform: translate3d(0, -6vh, 0);
+  }
+  to {
+    transform: translate3d(0, 106vh, 0);
+  }
+}
+
+@keyframes holidaySway {
+  from {
+    transform: translate3d(calc(var(--sway, 16px) * -1), 0, 0);
+  }
+  to {
+    transform: translate3d(var(--sway, 16px), 0, 0);
+  }
+}
+
+@keyframes holidaySpin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+.holiday-frost {
+  background: radial-gradient(ellipse 70% 60% at 50% 0%, rgba(170, 210, 255, 0.09) 0%, rgba(170, 210, 255, 0) 70%);
+}
+
+.holiday-fall {
+  position: absolute;
+  top: 0;
+  animation-name: holidayFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.holiday-flake {
+  display: block;
+  border-radius: 9999px;
+  animation-name: holidaySway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+/* Far: tiny crisp dots. */
+.holiday-flake-far {
+  background: #ffffff;
+}
+
+/* Mid: soft round flakes with a glow. */
+.holiday-flake-mid {
+  background: radial-gradient(circle, #ffffff 0%, rgba(255, 255, 255, 0.85) 45%, rgba(255, 255, 255, 0) 72%);
+  box-shadow: 0 0 6px rgba(220, 235, 255, 0.55);
+}
+
+/* Near: big out-of-focus bokeh flakes passing close to the camera. */
+.holiday-flake-near {
+  background: radial-gradient(circle, rgba(235, 244, 255, 0.95) 0%, rgba(235, 244, 255, 0.45) 45%, rgba(235, 244, 255, 0) 70%);
+  filter: blur(1.5px);
+}
+
+/* Crystal: real six-armed snowflakes that turn slowly as they fall. */
+.holiday-flake-crystal {
+  border-radius: 0;
+  animation-name: holidaySway, holidaySpin;
+  animation-timing-function: ease-in-out, linear;
+  animation-direction: alternate, normal;
+  filter: drop-shadow(0 0 3px rgba(200, 225, 255, 0.8));
+}
+
+/* Santa hat on the logo's "C", sized in em so it scales with the logo. */
+.holiday-hat {
+  width: 1em;
+  left: -0.06em;
+  top: -0.22em;
+  rotate: -12deg;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holiday-fall {
+    animation: none;
+    transform: translate3d(0, calc(var(--rest, 50) * 1vh), 0);
+  }
+  .holiday-flake {
+    animation: none;
+  }
+}

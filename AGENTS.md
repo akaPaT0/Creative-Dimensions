@@ -34,6 +34,14 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 - Since November 2026 photos are pre-scaled WebP files at 160, 400, 800 and 1600 px. Bundled catalog photos live in `public/catalog-variants/`, and other photos go through `/api/img`, which makes each size once and lets the CDN cache it for a year.
 - `next/image` must keep using the custom loader in `app/lib/image-loader.ts` (`images.loader: "custom"` in `next.config.ts`). Don't remove it, don't switch back to the default loader, and don't add images that need Vercel's optimizer. The free plan allows 5,000 transformations a month and ran out in November 2026.
 
+## Holiday theme (Christmas decorations)
+
+- Snowfall behind the page (depth layers: tiny far dots, soft mid flakes, big blurred near flakes and a few turning crystal snowflakes) and a Santa hat on the "C" of the logo. While it is on, the orange sparkles in `app/components/Background.tsx` are hidden so they don't clash with the snow. The owner turned down string lights under the header as looking cheap; keep the look premium. Code: `app/lib/holiday-theme.ts` (the on/off switch and dates), `app/components/HolidayDecor.tsx`, the `holiday-` styles at the end of `app/globals.css` (the hat is sized in em there so it scales with the logo), the `HolidayHat` in the two logos in `app/components/Navbar.tsx` and `HolidayDecor` in `app/layout.tsx`.
+- To turn it off, set `HOLIDAY_THEME.enabled` to `false`. It also turns itself off after `endsAt` (January 7) without a deploy. To reuse it next year, change the dates. Don't delete the files to turn it off.
+- Keep it browser-only and static: it runs after the page loads, so the server HTML, caching and bots are unchanged and it costs no Vercel server time. No server-side date checks, no new API, no images through Vercel's optimizer.
+- Keep the snow behind the content (`z-[-9]`), with `pointer-events: none`, so it never covers text, buttons, the mobile Filter button, back-to-top or the music player. Keep the reduced-motion fallback and the lower flake count on phones. The mobile logo uses `overflow-x: clip` (not `truncate`) so the hat isn't cut off; keep that if you touch the header. Not shown on `/admin`.
+- The Android app is native (Kotlin/Compose on `codex/android-beta`) and does not show the website's screens, so this theme does not reach the app by itself. Any holiday look in the app is a separate change in the Android code and needs a new app build. Any website change here must still not break the app (see "The Android app uses this site too").
+
 ## Never block AI crawlers or AI assistants
 
 - Most of the shop's customers find it through AI recommendations (the owner estimates 90 to 95%). Never block AI crawlers, AI search bots or AI assistants, such as GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, ClaudeBot, Claude-User, Google-Extended, Applebot-Extended and Amazonbot.
