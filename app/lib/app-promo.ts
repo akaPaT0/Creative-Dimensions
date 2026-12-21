@@ -12,7 +12,7 @@
 // the owner for a small shop; Play Integrity would be the strong version.
 
 export const APP_PROMO = {
-  enabled: false,
+  enabled: true, // turned on Dec 21 2026 (owner said yes once app build 32 was live)
   /** Percent off the items (never the delivery fee). */
   percent: 20,
   /** Saved as the order's promo code so admin, invoices and Telegram show it. */

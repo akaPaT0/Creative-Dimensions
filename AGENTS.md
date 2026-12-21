@@ -45,7 +45,7 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 
 ## App-only discount (20% off in the Android app)
 
-- The owner's promotion: customers who order from the Android app get 20% off every order. Switch and settings: `APP_PROMO` in `app/lib/app-promo.ts` (`enabled` is the on/off switch; it stays `false` until the app is live on Google Play, app build 32+ is out and the owner says yes).
+- The owner's promotion: customers who order from the Android app get 20% off every order. Switch and settings: `APP_PROMO` in `app/lib/app-promo.ts` (`enabled` is the on/off switch). It was turned on Dec 21 2026, after app build 32 went live on Google Play and the owner said yes. Turning it off or changing the percent needs the owner's OK, and the Android app reads the same values from `/api/app-promo`.
 - The discount is decided on the server in `app/api/orders/route.ts`, never in the browser, so the website can't give itself the app price. The app identifies itself with the header `X-CD-Client: android/<versionCode>`; only builds at or above `APP_PROMO.minVersionCode` (32) get it, because older builds don't show it and would hit the "prices changed" check. It's a light check, not a lock (the header can be copied); the owner accepted that.
 - Items only, never the $5 delivery fee. It does not stack with a promo code: the customer gets whichever saves more, and the order's promo code is saved as `APP20` when the app discount wins. The app must use exactly the same rule and rounding (cents, rounded) so its shown total matches `expectedTotalUSD`.
 - The app reads `/api/app-promo` (static, built at deploy time, no server time per request) to know whether the promotion is on. Keep its fields; adding fields is fine.
