@@ -4,7 +4,7 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 
 ## The Android app uses this site too
 
-- The shop has an Android app (`com.creativedimensionslb.shop`, code under `android/` on the `codex/android-beta` branch). It reads `/api/products` (and keeps its last good copy when that call fails), `/api/orders`, `/api/addresses`, `/api/profile`, `/api/reviews`, `/api/promocodes`, `/api/notifications/*`, `/api/a`, `/api/account/delete` and some `/api/admin/*` routes, and opens `/shop/...` links through app links (`public/.well-known/assetlinks.json`).
+- The shop has an Android app (`com.creativedimensionslb.shop`, code under `android/` on the `codex/android-beta` branch). It reads `/api/products` (and keeps its last good copy when that call fails), `/api/orders`, `/api/addresses`, `/api/profile`, `/api/reviews`, `/api/promocodes`, `/api/app-promo`, `/api/notifications/*`, `/api/a`, `/api/account/delete` and some `/api/admin/*` routes, and opens `/shop/...` links through app links (`public/.well-known/assetlinks.json`).
 - Before changing any of those routes, their response shape or status codes, caching, `assetlinks.json` or product URLs, check what the app expects. Don't break the app to fix the website.
 
 ## Owner alerts on the Android app come from the server
@@ -42,6 +42,14 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 - Keep it browser-only and static: it runs after the page loads, so the server HTML, caching and bots are unchanged and it costs no Vercel server time. No server-side date checks, no new API, no images through Vercel's optimizer.
 - The snow falls over the content (owner's choice, Dec 20 2026) at `z-[40]`: above the page and its sticky bars, below the phone header (z-50), the iPhone install banner (z-[45]) and popups/modals (z-[70] and up). It must keep `pointer-events: none` so every tap, the mobile Filter button, back-to-top and the music player still work through it. Keep the flakes soft and see-through so text stays readable. The mobile logo uses `overflow-x: clip` (not `truncate`) so the hat isn't cut off; keep that if you touch the header. Not shown on `/admin`.
 - The Android app is native (Kotlin/Compose on `codex/android-beta`) and does not show the website's screens, so this theme does not reach the app by itself. Any holiday look in the app is a separate change in the Android code and needs a new app build. Any website change here must still not break the app (see "The Android app uses this site too").
+
+## App-only discount (20% off in the Android app)
+
+- The owner's promotion: customers who order from the Android app get 20% off every order. Switch and settings: `APP_PROMO` in `app/lib/app-promo.ts` (`enabled` is the on/off switch). It was turned on Dec 21 2026, after app build 32 went live on Google Play and the owner said yes. Turning it off or changing the percent needs the owner's OK, and the Android app reads the same values from `/api/app-promo`.
+- The discount is decided on the server in `app/api/orders/route.ts`, never in the browser, so the website can't give itself the app price. The app identifies itself with the header `X-CD-Client: android/<versionCode>`; only builds at or above `APP_PROMO.minVersionCode` (32) get it, because older builds don't show it and would hit the "prices changed" check. It's a light check, not a lock (the header can be copied); the owner accepted that.
+- Items only, never the $5 delivery fee. It does not stack with a promo code: the customer gets whichever saves more, and the order's promo code is saved as `APP20` when the app discount wins. The app must use exactly the same rule and rounding (cents, rounded) so its shown total matches `expectedTotalUSD`.
+- The app reads `/api/app-promo` (static, built at deploy time, no server time per request) to know whether the promotion is on. Keep its fields; adding fields is fine.
+- The website announces it with `app/components/AndroidAppBanner.tsx`: Android only (including inside WhatsApp, Instagram, Facebook and TikTok, owner's request), never iPhone or desktop, browser-only after load (static pages, bots never see it), top of the screen under the header, closable for 7 days, hidden on checkout/sign-in/admin. It only shows while `APP_PROMO.enabled` is true. Never promise the app discount on iPhone: there is no iPhone app.
 
 ## Never block AI crawlers or AI assistants
 
