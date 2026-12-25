@@ -63,7 +63,7 @@ export default function CustomProductsPage() {
       <Navbar />
 
       <main className="relative z-10 mx-auto w-full max-w-[1400px] px-4 pb-16 pt-24 sm:px-6 sm:pt-28 lg:px-8">
-        <section className="grid items-center gap-10 pb-6 lg:grid-cols-[1.1fr_0.9fr] lg:pb-12">
+        <section className="grid grid-cols-1 items-center gap-10 pb-6 lg:grid-cols-[1.1fr_0.9fr] lg:pb-12">
           <div>
             <h1 className="text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
               Picture it.{" "}
@@ -93,7 +93,7 @@ export default function CustomProductsPage() {
 
         <PieceBrowser />
 
-        <section className="mt-16 grid gap-10 rounded-3xl border border-white/10 bg-[#141417]/90 p-6 sm:p-10 lg:mt-24 lg:grid-cols-2 lg:gap-16">
+        <section className="mt-16 grid grid-cols-1 gap-10 rounded-3xl border border-white/10 bg-[#141417]/90 p-5 sm:p-10 lg:mt-24 lg:grid-cols-2 lg:gap-16">
           <div>
             <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Not here? Ask anyway.</h2>
             <p className="mt-3 max-w-xl leading-relaxed text-white/70">

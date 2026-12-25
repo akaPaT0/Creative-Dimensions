@@ -34,10 +34,10 @@ export function OrderButtons({
   className?: string;
 }) {
   const shape = `inline-flex items-center justify-center gap-2 whitespace-nowrap font-bold transition active:scale-[0.98] ${
-    compact ? "h-11 rounded-xl text-[13px] sm:text-sm" : "rounded-2xl px-5 py-3.5 text-[15px] sm:px-7 sm:text-base"
+    compact ? "h-11 rounded-xl text-[11px] tracking-tight min-[360px]:text-[13px] min-[360px]:tracking-normal sm:text-sm" : "rounded-2xl px-5 py-3.5 text-[15px] sm:px-7 sm:text-base"
   }`;
   return (
-    <div className={`flex gap-2 sm:gap-2.5 ${className}`}>
+    <div className={`flex gap-2 sm:gap-2.5 ${compact ? "" : "flex-col sm:flex-row"} ${className}`}>
       <button
         type="button"
         onClick={() => {
@@ -49,7 +49,7 @@ export function OrderButtons({
           });
         }}
         aria-label={piece ? `Order yours: a piece like ${piece.title}, with the order form` : undefined}
-        className={`${shape} bg-[#FF8B64] text-[#0D0D0D] hover:bg-[#ffa282] ${compact ? "min-w-0 flex-1 px-3" : ""}`}
+        className={`${shape} bg-[#FF8B64] text-[#0D0D0D] hover:bg-[#ffa282] ${compact ? "min-w-0 flex-1 px-0.5 sm:px-3" : ""}`}
       >
         <ImagePlus size={compact ? 16 : 18} aria-hidden="true" className={`shrink-0 ${compact ? "hidden sm:block" : ""}`} />
         {piece ? "Order yours" : "Upload your photo"}
@@ -60,10 +60,10 @@ export function OrderButtons({
         rel="noopener noreferrer"
         onClick={() => track("contact_click", { channel: "whatsapp", context: "custom_page" }, { now: true })}
         aria-label={piece ? `WhatsApp: ask about ${piece.title}` : undefined}
-        className={`${shape} bg-[#25D366] text-[#0B2A17] hover:bg-[#3ee07a] ${compact ? "w-11 shrink-0 lg:w-auto lg:px-3.5" : ""}`}
+        className={`${shape} bg-[#25D366] text-[#0B2A17] hover:bg-[#3ee07a] ${compact ? "w-10 shrink-0 min-[360px]:w-11 xl:w-auto xl:px-3.5" : ""}`}
       >
         <MessageCircle size={18} aria-hidden="true" className="shrink-0" />
-        <span className={compact ? "hidden lg:inline" : ""}>WhatsApp</span>
+        <span className={compact ? "hidden xl:inline" : ""}>WhatsApp</span>
       </a>
     </div>
   );
