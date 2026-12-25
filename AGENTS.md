@@ -59,3 +59,12 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 - The one exception: SEO tool crawlers (AhrefsBot, SemrushBot, MJ12bot from Majestic, rogerbot and dotbot from Moz) are disallowed in `app/robots.ts` at the owner's request, so competitors can't use those tools to map the shop. Don't add any other bot to that list, and don't move the block into middleware or the firewall. Search engines (Google, Bing, Apple), link previews (WhatsApp, Facebook), Meta's crawler and the Internet Archive stay allowed.
 
 See DECISIONS.md for the full history of these decisions.
+
+## Custom products page (`/custom`)
+
+- `/custom` (`app/custom/`) shows the owner's custom pieces and is the landing page for the Meta ads ("Keep them close" posters). It covers every kind of custom print, not only figurines. Don't rename the route without the owner's OK, because ads link to it.
+- The owner wants all of his product photos shown, not a selection. Every piece and every enlarged photo offers both ways to order: the site's own form (`openCustomRequest`, photo upload) and WhatsApp. Keep both.
+- The look copies the ads: beige studio backdrop, huge condensed orange headline (Anton, this page only). The owner rejects generic template layouts.
+- To add a piece, add it to `app/custom/pieces.ts` and put its photos in `public/custom-prints/` as `<slug>-<number>-<400|800|1600>.webp`. These files are cached for a year, so a replaced photo needs a new name. No photos of real clients, screenshots or other non-product files.
+- The page is fully static: no database, API or image resizing. Keep it that way. No prices on it: the owner quotes after seeing the photo.
+- The Android app is native and doesn't show this page. No route the app uses was changed for it.

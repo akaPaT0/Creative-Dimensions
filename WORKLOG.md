@@ -1,5 +1,9 @@
 # Worklog
 
+## 2026-12-26: Custom products page
+
+Branch `claude/custom-products-page` adds `/custom`: 46 product photos grouped into 17 pieces, with the order form and WhatsApp on each. Replaces the rejected draft on `claude/custom-print-page`. Also adds a Custom link to the shop menus, a figurine type to the request form, and `/custom` to the sitemap. Not merged; waiting for the owner's yes.
+
 ## 2026-12-19 · iPhone install banner
 
 - Added `IosInstallBanner` to the root layout: after 2.5 s, iPhone/iPad Safari visitors (not in-app browsers, not already installed) see the two Add to Home Screen steps. Closing it hides it for 30 days. Client-only, so pages stay static and bots are unaffected. Android app untouched. Rule added to AGENTS.md and CLAUDE.md.

@@ -106,6 +106,11 @@ const nextConfig: NextConfig = {
         source: "/catalog-variants/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
+      // Photos on /custom. A replaced photo needs a new file name (see AGENTS.md).
+      {
+        source: "/custom-prints/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
       // Contact card from /info: phones open "Add contact" only with the vCard type.
       {
         source: "/creative-dimensions.vcf",

@@ -169,6 +169,9 @@ export default function Navbar() {
             <Link href="/shop" className="text-white hover:opacity-70 transition">
               Shop
             </Link>
+            <Link href="/custom" className="text-white hover:opacity-70 transition">
+              Custom
+            </Link>
             <Link
               href="/contact"
               className="text-white hover:opacity-70 transition"
@@ -302,6 +305,10 @@ function MobileMenuContent({
       <section>
         <Link href="/shop" onClick={onClose} className={`${row} text-lg font-bold text-white`}>
           Shop all
+          <ChevronRight size={18} className="text-white/40" aria-hidden="true" />
+        </Link>
+        <Link href="/custom" onClick={onClose} className={`${row} text-lg font-bold text-white`}>
+          Custom products
           <ChevronRight size={18} className="text-white/40" aria-hidden="true" />
         </Link>
         <div className="mt-2 flex flex-wrap gap-2 px-3">
