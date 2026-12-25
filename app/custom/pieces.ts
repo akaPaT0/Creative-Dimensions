@@ -83,8 +83,8 @@ export const COLLECTIONS: Collection[] = [
       {
         slug: "game-diorama",
         photos: 6,
-        title: "The three-hero diorama",
-        text: "Three painted characters on one stone base, with a name on the plaque.",
+        title: "The Dota 2 diorama",
+        text: "Three painted Dota 2 heroes on one stone base, with your name on the plaque.",
         projectType: "Prop / cosplay",
       },
     ],
