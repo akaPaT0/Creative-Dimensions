@@ -64,7 +64,8 @@ See DECISIONS.md for the full history of these decisions.
 
 - `/custom` (`app/custom/`) shows the owner's custom pieces and is the landing page for the Meta ads ("Keep them close" posters). It covers every kind of custom print, not only figurines. Don't rename the route without the owner's OK, because ads link to it.
 - The owner wants all of his product photos shown, not a selection. Every piece and every enlarged photo offers both ways to order: the site's own form (`openCustomRequest`, photo upload) and WhatsApp. Keep both.
-- The look copies the ads: beige studio backdrop, huge condensed orange headline (Anton, this page only). The owner rejects generic template layouts.
-- To add a piece, add it to `app/custom/pieces.ts` and put its photos in `public/custom-prints/` as `<slug>-<number>-<400|800|1600>.webp`. These files are cached for a year, so a replaced photo needs a new name. No photos of real clients, screenshots or other non-product files.
+- It uses the shop's own dark theme (owner's choice, Dec 26 2026: he turned down a beige page copying the ads). Phones come first: most visitors come from Meta ads.
+- Each piece is one card with its photos in a swipe carousel, under category tabs. "All" starts with 8 cards and a "Show all" button, so the page stays short as pieces are added. Hidden cards stay in the HTML for search and AI bots. `/custom#cars` opens a tab and `/custom#<slug>` opens the page at a piece (WhatsApp messages use it).
+- To add a piece, or a new tab, add it to `app/custom/pieces.ts` and put its photos in `public/custom-prints/` as `<slug>-<number>-<400|800|1600>.webp`. These files are cached for a year, so a replaced photo needs a new name. No photos of real clients, screenshots or other non-product files.
 - The page is fully static: no database, API or image resizing. Keep it that way. No prices on it: the owner quotes after seeing the photo.
 - The Android app is native and doesn't show this page. No route the app uses was changed for it.
