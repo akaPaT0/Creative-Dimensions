@@ -51,6 +51,14 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 - The app reads `/api/app-promo` (static, built at deploy time, no server time per request) to know whether the promotion is on. Keep its fields; adding fields is fine.
 - The website announces it with `app/components/AndroidAppBanner.tsx`: Android only (including inside WhatsApp, Instagram, Facebook and TikTok, owner's request), never iPhone or desktop, browser-only after load (static pages, bots never see it), top of the screen under the header, closable for 7 days, hidden on checkout/sign-in/admin. It only shows while `APP_PROMO.enabled` is true. Never promise the app discount on iPhone: there is no iPhone app.
 
+## Custom print page (`/custom`) for the ads
+
+- `/custom` (`app/custom/`) is the landing page for the shop's Meta ads ("Keep them close" figurine posters). It covers every kind of custom print, not only figurines (owner's words, Dec 2026). Keep the ad links pointing here and don't rename the route without the owner's OK, because live ads link to it.
+- It offers two ways to order, and the customer chooses: the site's own custom request form (`CustomRequestModal`, photo and file upload, opened through the Navbar's modal with `openCustomRequest`) and a plain WhatsApp chat. Keep both buttons. The page's own WhatsApp clicks are tracked as `contact_click` with context `custom_page`; requests sent through the form keep context `custom_request`.
+- The hero and the closing band copy the ads' look: warm beige studio backdrop, huge condensed orange headline (Anton, loaded with `next/font` on this page only, self-hosted at build time). The owner rejects generic template layouts; keep it looking like the ads.
+- Figurine photos live in `public/custom-prints/` as small WebP files and are set at the top of `app/custom/page.tsx`. Other tiles use existing product photos by slug. The page is static like `/about` (the cached `getProducts`, no cookies or headers, no new API), so it costs no server time per visit. No prices on this page: the owner wants a quote after the customer sends the photo.
+- The Android app is native and doesn't show this page; nothing in the app needs changing for it.
+
 ## Never block AI crawlers or AI assistants
 
 - Most of the shop's customers find it through AI recommendations (the owner estimates 90 to 95%). Never block AI crawlers, AI search bots or AI assistants, such as GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, ClaudeBot, Claude-User, Google-Extended, Applebot-Extended and Amazonbot.

@@ -11,6 +11,8 @@ export const CUSTOM_REQUEST_OPEN_EVENT = "cd:open-custom-request";
 type OpenPayload = {
   productName?: string;
   productUrl?: string;
+  /** Preselects one of PROJECT_TYPES (used by the /custom page tiles). */
+  projectType?: string;
 };
 
 export function openCustomRequest(payload?: OpenPayload) {
@@ -24,6 +26,7 @@ export function openCustomRequest(payload?: OpenPayload) {
 const globalListeners: string[] = [];
 
 const PROJECT_TYPES = [
+  "Figurine / keychain from a photo",
   "Custom part / prototype",
   "Business / branded",
   "Prop / cosplay",
@@ -100,6 +103,9 @@ export default function CustomRequestModal({
       const d = ce?.detail || {};
       setCtxName(d.productName);
       setCtxUrl(d.productUrl);
+      if (d.projectType && (PROJECT_TYPES as readonly string[]).includes(d.projectType)) {
+        setProjectType(d.projectType);
+      }
       setOpen(true);
     };
 
