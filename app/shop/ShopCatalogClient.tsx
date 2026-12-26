@@ -412,14 +412,13 @@ export default function ShopCatalogClient({
   }
 
   // "Featured only" in the sort menu is the Featured chip: it hides everything not marked Featured in Admin.
-  const sortMenuValue = category === "featured" && sort === "default" ? "featured" : sort;
+  // Once the chip is on, the menu drops that entry and only sorts.
   function pickSortMenu(value: string) {
     if (value === "featured") {
       pickCategory("featured");
       setSort("default");
       return;
     }
-    if (value === "default" && category === "featured") pickCategory("all");
     setSort(value as typeof sort);
   }
 
@@ -660,12 +659,12 @@ export default function ShopCatalogClient({
                 Sort By
               </label>
               <select
-                value={sortMenuValue}
+                value={sort}
                 onChange={(e) => pickSortMenu(e.target.value)}
                 className="w-full rounded-xl border border-white/15 bg-[#1c1a18] px-3.5 py-2.5 text-sm text-white outline-none"
               >
                 <option value="default">Newest</option>
-                <option value="featured">Featured only</option>
+                {category !== "featured" && <option value="featured">Featured only</option>}
                 <option value="price-asc">Price: Low to High</option>
                 <option value="price-desc">Price: High to Low</option>
               </select>
@@ -706,23 +705,32 @@ export default function ShopCatalogClient({
     >
       {/* Where /shop#featured lands, just below the fixed header. */}
       <span id="featured" className="absolute top-0 scroll-mt-24 sm:scroll-mt-28" aria-hidden="true" />
-      <div className="flex items-baseline justify-between gap-3 text-left mb-3 sm:mb-4">
+      <div className="flex items-center justify-between gap-3 text-left mb-3 sm:mb-4">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">All Products</h2>
         </div>
 
-        <button
-          type="button"
-          onClick={resetAll}
-          className="hidden rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs sm:text-sm text-white transition hover:bg-white/10 sm:inline-flex"
-        >
-          Reset filters
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={resetAll}
+            className="hidden rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs sm:text-sm text-white transition hover:bg-white/10 sm:inline-flex"
+          >
+            Reset filters
+          </button>
+          {/* Shares the chosen category. Kept off the category row, which needs its full width. */}
+          <ShareButton
+            iconOnly
+            url={`/shop${shopFilterSuffix(category)}`}
+            title={category === "all" ? "Creative Dimensions Shop" : `${ALL_CATEGORY_TABS.find((tab) => tab.id === category)?.label ?? "Shop"} | Creative Dimensions`}
+            className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white/80 transition hover:bg-white/10 hover:text-white"
+          />
+        </div>
       </div>
 
       {/* ── CATEGORY PILLS (NO WRAPPER BOX) ──────── */}
-      <div className="mt-4 flex w-full min-w-0 max-w-full items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1">
+      <div className="mt-4 w-full min-w-0 max-w-full">
+        <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1">
           {ALL_CATEGORY_TABS.map((tab) => {
             const isActive = category === tab.id;
             return (
@@ -741,12 +749,6 @@ export default function ShopCatalogClient({
             );
           })}
         </div>
-        <ShareButton
-          iconOnly
-          url={`/shop${shopFilterSuffix(category)}`}
-          title={category === "all" ? "Creative Dimensions Shop" : `${ALL_CATEGORY_TABS.find((tab) => tab.id === category)?.label ?? "Shop"} | Creative Dimensions`}
-          className="mb-1 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#FF8B64]/40 bg-[#FF8B64]/10 text-[#FF8B64] transition hover:bg-[#FF8B64]/20"
-        />
       </div>
 
       {/* ── UNIFIED TOOLBAR: SEARCH, SUBCATEGORY & SORT ─────────────── */}
@@ -774,29 +776,18 @@ export default function ShopCatalogClient({
         </div>
 
         {/* Right Controls: Subcategory, Sort & Grid Layout */}
-        <div className="flex items-center gap-2.5 justify-between sm:justify-end flex-wrap">
-          {/* Active filter count / clear */}
-          {activeFilterCount > 0 && (
-            <button
-              type="button"
-              onClick={resetAll}
-              className="text-xs text-[#FF8B64] hover:underline transition sm:hidden"
-            >
-              Clear filters
-            </button>
-          )}
-
+        <div className="flex items-center gap-2.5 sm:justify-end">
           {/* Contextual Subcategory Filter (unified style) */}
           {category !== "all" && subCategoryOptions.length > 2 && (
-            <div className="relative">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
               <select
                 value={subCategory}
                 onChange={(e) => setSubCategory(e.target.value)}
-                className="appearance-none rounded-xl border border-white/10 bg-[#141417]/80 pl-3.5 pr-8 py-2.5 text-base sm:text-sm text-white/80 font-medium outline-none focus:border-[#FF8B64]/60 transition cursor-pointer capitalize"
+                className="w-full truncate appearance-none rounded-xl border border-white/10 bg-[#141417]/80 pl-3.5 pr-8 py-2.5 text-base sm:text-sm text-white/80 font-medium outline-none focus:border-[#FF8B64]/60 transition cursor-pointer capitalize"
               >
                 {subCategoryOptions.map((s) => (
                   <option key={`sub-opt-${s}`} value={s} className="bg-[#141417] text-white">
-                    {s === "all" ? `All ${category.replace(/-/g, " ")}` : s.replace(/-/g, " ")}
+                    {s === "all" ? "All types" : s.replace(/-/g, " ")}
                   </option>
                 ))}
               </select>
@@ -805,19 +796,30 @@ export default function ShopCatalogClient({
           )}
 
           {/* Sort Selector (unified style) */}
-          <div className="relative">
+          <div className="relative min-w-0 flex-[1.3] sm:flex-none">
             <select
-              value={sortMenuValue}
+              value={sort}
               onChange={(e) => pickSortMenu(e.target.value)}
-              className="appearance-none rounded-xl border border-white/10 bg-[#141417]/80 pl-3.5 pr-8 py-2.5 text-base sm:text-sm text-white/80 font-medium outline-none focus:border-[#FF8B64]/60 transition cursor-pointer"
+              className="w-full truncate appearance-none rounded-xl border border-white/10 bg-[#141417]/80 pl-3.5 pr-8 py-2.5 text-base sm:text-sm text-white/80 font-medium outline-none focus:border-[#FF8B64]/60 transition cursor-pointer"
             >
               <option value="default" className="bg-[#141417] text-white">Sort: Newest</option>
-              <option value="featured" className="bg-[#141417] text-white">Featured only</option>
+              {category !== "featured" && <option value="featured" className="bg-[#141417] text-white">Featured only</option>}
               <option value="price-asc" className="bg-[#141417] text-white">Price: Low to High</option>
               <option value="price-desc" className="bg-[#141417] text-white">Price: High to Low</option>
             </select>
             <ArrowUpDown className="absolute right-2.5 top-1/2 -translate-y-1/2 size-3.5 text-white/40 pointer-events-none" />
           </div>
+
+          {/* Clear (phones; larger screens have "Reset filters") */}
+          {activeFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={resetAll}
+              className="shrink-0 px-1 py-2.5 text-sm text-[#FF8B64] hover:underline transition sm:hidden"
+            >
+              Clear
+            </button>
+          )}
 
           {/* Desktop Column Density Toggle (3 or 4 cols) */}
           <div className="hidden sm:flex items-center rounded-xl border border-white/10 bg-[#141417]/80 p-1">
