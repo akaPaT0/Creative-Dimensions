@@ -13,6 +13,54 @@ export const SHOP_SHARE_CARDS: Record<string, { title: string; description: stri
     image: "/share/featured-2026-12.jpg",
     alt: "Featured 3D prints from Creative Dimensions",
   },
+  christmas: {
+    title: "Christmas 3D Prints",
+    description: "Christmas ornaments, decor, bowls and personalised gifts, 3D printed in Lebanon and delivered to your door.",
+    image: "/share/christmas-2026-12.jpg",
+    alt: "Christmas 3D Prints from Creative Dimensions",
+  },
+  halloween: {
+    title: "Halloween 3D Prints",
+    description: "Candy bowls, lanterns and spooky decor, 3D printed in Lebanon and delivered to your door.",
+    image: "/share/halloween-2026-12.jpg",
+    alt: "Halloween 3D Prints from Creative Dimensions",
+  },
+  keychains: {
+    title: "3D Printed Keychains",
+    description: "Car, character and fidget keychains, 3D printed in Lebanon and delivered to your door.",
+    image: "/share/keychains-2026-12.jpg",
+    alt: "3D Printed Keychains from Creative Dimensions",
+  },
+  "desk-add-ons": {
+    title: "3D Printed Desk Add-Ons",
+    description: "QR payment stands, note holders and business card holders, 3D printed in Lebanon and delivered to your door.",
+    image: "/share/desk-add-ons-2026-12.jpg",
+    alt: "3D Printed Desk Add-Ons from Creative Dimensions",
+  },
+  accessories: {
+    title: "3D Printed Accessories",
+    description: "Lighter covers and everyday accessories, 3D printed in Lebanon and delivered to your door.",
+    image: "/share/accessories-2026-12.jpg",
+    alt: "3D Printed Accessories from Creative Dimensions",
+  },
+  fanboys: {
+    title: "Fanboys & Gaming 3D Prints",
+    description: "Props, keychains and collectibles from the films and games you love, 3D printed in Lebanon.",
+    image: "/share/fanboys-2026-12.jpg",
+    alt: "Fanboys & Gaming 3D Prints from Creative Dimensions",
+  },
+  tools: {
+    title: "3D Printed Tools",
+    description: "Handy everyday tools, 3D printed in Lebanon and delivered to your door.",
+    image: "/share/tools-2026-12.jpg",
+    alt: "3D Printed Tools from Creative Dimensions",
+  },
+  "new-arrivals": {
+    title: "New 3D Prints",
+    description: "The latest designs from Creative Dimensions, 3D printed in Lebanon and delivered to your door.",
+    image: "/share/new-arrivals-2026-12.jpg",
+    alt: "New 3D Prints from Creative Dimensions",
+  },
 };
 
 /** What follows /shop for a filter. Filters without a card use a hash, which also opens filtered. */
