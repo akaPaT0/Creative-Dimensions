@@ -8,7 +8,7 @@ import LikeIconButton from "../components/LikeIconButton";
 import CartIconButton from "../components/CartIconButton";
 import { Filter, Search, X, ArrowUpDown, Grid3X3, LayoutGrid } from "lucide-react";
 import { pricePrefix } from "@/app/lib/product-options";
-import { featuredFirst, newestFirst } from "@/app/lib/newest-first";
+import { newestFirst } from "@/app/lib/newest-first";
 import { track } from "@/app/lib/analytics/track";
 
 export const ALL_CATEGORY_TABS = [
@@ -374,6 +374,19 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
     setSort("default");
   }
 
+  // "Featured only" in the sort menu is the Featured chip: it hides everything not marked Featured in Admin.
+  const sortMenuValue = category === "featured" && sort === "default" ? "featured" : sort;
+  function pickSortMenu(value: string) {
+    if (value === "featured") {
+      setCategory("featured");
+      setSubCategory("all");
+      setSort("default");
+      return;
+    }
+    if (value === "default" && category === "featured") setCategory("all");
+    setSort(value as typeof sort);
+  }
+
   function renderControls() {
     return (
       <>
@@ -498,7 +511,7 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
     } else if (sort === "price-desc") {
       list.sort((a, b) => getNumericPrice(b) - getNumericPrice(a));
     } else {
-      list = category === "new-arrivals" ? newestFirst(list) : featuredFirst(list);
+      list = newestFirst(list);
     }
 
     return list;
@@ -603,11 +616,12 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
                 Sort By
               </label>
               <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value as typeof sort)}
+                value={sortMenuValue}
+                onChange={(e) => pickSortMenu(e.target.value)}
                 className="w-full rounded-xl border border-white/15 bg-[#1c1a18] px-3.5 py-2.5 text-sm text-white outline-none"
               >
-                <option value="default">Featured</option>
+                <option value="default">Newest</option>
+                <option value="featured">Featured only</option>
                 <option value="price-asc">Price: Low to High</option>
                 <option value="price-desc">Price: High to Low</option>
               </select>
@@ -746,11 +760,12 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
           {/* Sort Selector (unified style) */}
           <div className="relative">
             <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as typeof sort)}
+              value={sortMenuValue}
+              onChange={(e) => pickSortMenu(e.target.value)}
               className="appearance-none rounded-xl border border-white/10 bg-[#141417]/80 pl-3.5 pr-8 py-2.5 text-base sm:text-sm text-white/80 font-medium outline-none focus:border-[#FF8B64]/60 transition cursor-pointer"
             >
-              <option value="default" className="bg-[#141417] text-white">Sort: Featured</option>
+              <option value="default" className="bg-[#141417] text-white">Sort: Newest</option>
+              <option value="featured" className="bg-[#141417] text-white">Featured only</option>
               <option value="price-asc" className="bg-[#141417] text-white">Price: Low to High</option>
               <option value="price-desc" className="bg-[#141417] text-white">Price: High to Low</option>
             </select>

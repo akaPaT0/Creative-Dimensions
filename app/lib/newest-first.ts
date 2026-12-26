@@ -11,7 +11,7 @@ export function newestFirst<T extends { createdAt?: string }>(products: readonly
   return [...products].sort((a, b) => time(b) - time(a));
 }
 
-/** "Sort: Featured": products marked Featured in Admin first, then the rest, each newest first. */
+/** The order of `/api/products`, for Android builds up to 34: Featured first, then the rest, each newest first. */
 export function featuredFirst<T extends { createdAt?: string; featured?: boolean }>(products: readonly T[]): T[] {
   const sorted = newestFirst(products);
   return [...sorted.filter((p) => p.featured === true), ...sorted.filter((p) => p.featured !== true)];

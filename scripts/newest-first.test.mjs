@@ -18,7 +18,7 @@ test("no date counts as newest, ties keep their order, input is untouched", () =
   assert.equal(list[0].id, "a");
 });
 
-test("Sort: Featured puts featured products first, each group newest first", () => {
+test("the app feed puts featured products first, each group newest first", () => {
   const list = [
     { id: "a", createdAt: "2026-01-01T00:00:00Z", featured: true },
     { id: "b", createdAt: "2026-04-01T00:00:00Z" },
