@@ -796,7 +796,7 @@ export default function ShopCatalogClient({
           )}
 
           {/* Sort Selector (unified style) */}
-          <div className="relative min-w-0 flex-1 sm:flex-none">
+          <div className="relative min-w-0 flex-[1.3] sm:flex-none">
             <select
               value={sort}
               onChange={(e) => pickSortMenu(e.target.value)}
