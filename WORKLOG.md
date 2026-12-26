@@ -2,7 +2,7 @@
 
 ## 2026-12-26 · Newest first in New Arrivals and Featured
 
-Branch `claude/newest-first`. Sorted the homepage Featured row, Signature Prints, the New Arrivals tab and `/shop/new-arrivals` by date added; `/api/products` now includes `createdAt` for Android build 35. Later the same day, on the owner's reports: "Sort: Featured" puts featured items first, a Featured chip and `/shop#featured`, Admin edits reach the app at once, and the uploaded profile photo wins over Google's. The owner said to make these live once tested. `supabase-product-created-at.sql` is NOT applied: apply it before releasing, or products added later have no date.
+Branch `claude/newest-first`. Sorted the homepage Featured row, Signature Prints, the New Arrivals tab and `/shop/new-arrivals` by date added; `/api/products` now includes `createdAt` for Android build 35. Later the same day, on the owner's reports: "Sort: Featured" puts featured items first, a Featured chip and `/shop#featured`, Admin edits reach the app at once, and the uploaded profile photo wins over Google's. The owner said to make these live once tested. `supabase-product-created-at.sql` was applied to the live database (75 of 75 dated), then the branch was merged to main.
 
 ## 2026-12-26: Custom products page
 

@@ -1,8 +1,8 @@
 # Project state
 
-## New Arrivals and Featured newest first (2026-12-26, awaiting the owner's yes)
+## New Arrivals and Featured newest first (2026-12-26, released on main)
 
-- Branch `claude/newest-first`, preview only. Release order: apply `supabase-product-created-at.sql`, merge to main, then Android build 35. The preview is correct without the column because the older products' dates are in `app/lib/product-added-dates.ts`.
+- Branch `claude/newest-first`, merged to main at the owner's request. `supabase-product-created-at.sql` was applied to the live database first (75 of 75 products dated). Android build 35 has the matching app changes. Rollback: redeploy `dpl_CACAnotqz36qnxh6MvHURPsDc7RT` (main `f2d7219`); the extra `created_at` column can stay. The profile photo fix has not been tested with a real signed-in account.
 
 ## Customer review photos (2026-12-14)
 
