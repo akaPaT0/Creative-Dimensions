@@ -332,6 +332,29 @@ function ShopSearchBar({
   );
 }
 
+/** Fired by "Browse all" next to Signature Prints. */
+export const BROWSE_ALL_EVENT = "cd:shop-browse-all";
+
+// Each category button has its own link, /shop#fanboys, so a filtered shop can be copied and shared.
+// A hash keeps /shop one static page. The canonical link follows because phone browsers may share that one.
+function setShareLink(category: string) {
+  const hash = category === "all" ? "" : `#${category}`;
+  window.history.replaceState(null, "", window.location.pathname + window.location.search + hash);
+  const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (canonical) canonical.href = canonical.href.split("#")[0] + hash;
+}
+
+// Puts "All Products" and the category buttons just below the header, or below the app banner while it is open.
+function scrollToGrid() {
+  requestAnimationFrame(() => {
+    const grid = document.getElementById("shop-grid");
+    if (!grid) return;
+    const banner = document.querySelector("[data-app-banner]")?.getBoundingClientRect().bottom ?? 0;
+    const offset = Math.max(window.innerWidth < 640 ? 96 : 112, banner + 16);
+    window.scrollTo({ top: grid.getBoundingClientRect().top + window.scrollY - offset });
+  });
+}
+
 export default function ShopCatalogClient({ products }: { products: Product[] }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<string | "all">("all");
@@ -367,10 +390,15 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
     return ["all", ...Array.from(set).sort()];
   }, [products, category]);
 
+  function pickCategory(id: string) {
+    setCategory(id);
+    setSubCategory("all");
+    setShareLink(id);
+  }
+
   function resetAll() {
     setSearch("");
-    setCategory("all");
-    setSubCategory("all");
+    pickCategory("all");
     setSort("default");
   }
 
@@ -378,12 +406,11 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
   const sortMenuValue = category === "featured" && sort === "default" ? "featured" : sort;
   function pickSortMenu(value: string) {
     if (value === "featured") {
-      setCategory("featured");
-      setSubCategory("all");
+      pickCategory("featured");
       setSort("default");
       return;
     }
-    if (value === "default" && category === "featured") setCategory("all");
+    if (value === "default" && category === "featured") pickCategory("all");
     setSort(value as typeof sort);
   }
 
@@ -465,17 +492,24 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
   useEffect(() => {
     const handle = () => {
       if (typeof window === "undefined") return;
-      if (window.location.hash === "#all") resetAll();
-      // "See all" next to Featured on the homepage: the grid, filtered to Featured.
-      if (window.location.hash === "#featured") {
-        resetAll();
-        setCategory("featured");
-        document.getElementById("featured")?.scrollIntoView();
-      }
+      // A shared link such as /shop#fanboys, or "See all" next to Featured on the homepage (/shop#featured).
+      const id = window.location.hash.slice(1);
+      if (!ALL_CATEGORY_TABS.some((tab) => tab.id === id)) return;
+      resetAll();
+      pickCategory(id);
+      scrollToGrid();
+    };
+    const browseAll = () => {
+      resetAll();
+      scrollToGrid();
     };
     handle();
     window.addEventListener("hashchange", handle);
-    return () => window.removeEventListener("hashchange", handle);
+    window.addEventListener(BROWSE_ALL_EVENT, browseAll);
+    return () => {
+      window.removeEventListener("hashchange", handle);
+      window.removeEventListener(BROWSE_ALL_EVENT, browseAll);
+    };
   }, []);
 
   const filtered = useMemo(() => {
@@ -578,10 +612,7 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
               </label>
               <select
                 value={category}
-                onChange={(e) => {
-                  setCategory(e.target.value);
-                  setSubCategory("all");
-                }}
+                onChange={(e) => pickCategory(e.target.value)}
                 className="w-full rounded-xl border border-white/15 bg-[#1c1a18] px-3.5 py-2.5 text-sm text-white outline-none"
               >
                 {ALL_CATEGORY_TABS.map((tab) => (
@@ -657,7 +688,7 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
       </div>
 
     <section
-      id="all"
+      id="shop-grid"
       className="relative mt-20 sm:mt-28 w-full min-w-0 max-w-full"
     >
       {/* Where /shop#featured lands, just below the fixed header. */}
@@ -685,10 +716,7 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
               <button
                 key={`cat-tab-${tab.id}`}
                 type="button"
-                onClick={() => {
-                  setCategory(tab.id);
-                  setSubCategory("all");
-                }}
+                onClick={() => pickCategory(tab.id)}
                 className={`relative px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap transition-all duration-200 cursor-pointer shrink-0 ${
                   isActive
                     ? "bg-[#FF8B64] text-black font-bold shadow-md shadow-[#FF8B64]/20 scale-[1.02]"

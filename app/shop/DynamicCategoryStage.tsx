@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { getProductPath } from "@/app/lib/product-url";
 import Link from "next/link";
 import FeaturedCarousel from "../components/FeaturedCarousel";
-import type { Product } from "./ShopCatalogClient";
+import { BROWSE_ALL_EVENT, type Product } from "./ShopCatalogClient";
 import { pricePrefix } from "@/app/lib/product-options";
 import { newestFirst } from "@/app/lib/newest-first";
 
@@ -86,7 +86,11 @@ export default function DynamicCategoryStage({
               </div>
               <a
                 href="#all"
-                className="text-xs sm:text-sm font-semibold text-[#FF8B64] hover:text-[#ffa282] transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap md:mr-2"
+                onClick={(e) => {
+                  e.preventDefault();
+                  window.dispatchEvent(new Event(BROWSE_ALL_EVENT));
+                }}
+                className="-my-3 py-3 pl-3 text-xs sm:text-sm font-semibold text-[#FF8B64] hover:text-[#ffa282] transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap md:mr-2"
               >
                 <span>Browse all</span>
                 <span aria-hidden="true">↓</span>
