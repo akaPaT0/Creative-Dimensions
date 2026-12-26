@@ -8,11 +8,14 @@ import { ALL_PIECES, COLLECTIONS, photoAlt, type Piece } from "./pieces";
 
 const FIRST_SHOWN = 8;
 
-// "All" opens with a mix: the first piece of every category, then the second, and so on.
+// "All" opens with the owner's best piece (his choice, Dec 2026), then a mix: the first piece of every category,
+// then the second, and so on. Keep the app the same: android CustomPrints.kt.
+const FIRST_PIECE = "game-diorama";
 const MIXED = Array.from({ length: Math.max(...COLLECTIONS.map((c) => c.pieces.length)) }, (_, row) =>
   COLLECTIONS.flatMap((c) => c.pieces[row]?.slug ?? [])
 ).flat();
-const PIECES = [...ALL_PIECES].sort((a, b) => MIXED.indexOf(a.slug) - MIXED.indexOf(b.slug));
+const place = (slug: string) => (slug === FIRST_PIECE ? -1 : MIXED.indexOf(slug));
+const PIECES = [...ALL_PIECES].sort((a, b) => place(a.slug) - place(b.slug));
 
 const TABS = [{ id: "all", tab: "All" }, ...COLLECTIONS];
 
