@@ -26,7 +26,8 @@ export function normalizePriceOptions(raw: unknown): ProductPriceOption[] {
     const key = label.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ label, priceUSD: Math.round(price * 100) / 100 });
+    const image = typeof row.image === "string" ? row.image.trim() : "";
+    out.push({ label, priceUSD: Math.round(price * 100) / 100, ...(image ? { image } : {}) });
     if (out.length >= MAX_PRICE_OPTIONS) break;
   }
   return out;

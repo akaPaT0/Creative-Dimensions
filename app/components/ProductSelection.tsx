@@ -173,7 +173,10 @@ export function ProductSelectionProvider({
     track("option_select", { slug: getCurrentProduct()?.slug, option: "price_option", value: option.label });
     setSelectedOption(option);
     setNeedsOption(false);
-  }, []);
+    // Only navigate within the current gallery. A removed photo leaves the view alone.
+    const index = option.image ? images.indexOf(option.image) : -1;
+    if (index >= 0) galleryGoTo.current?.(index, { instant: true });
+  }, [images]);
 
   const setPersonalText = useCallback((value: string) => {
     setPersonalTextState(value);

@@ -15,6 +15,8 @@ export type ProductPersonalization = {
 export type ProductPriceOption = {
   label: string;
   priceUSD: number;
+  /** Exact gallery URL to show when this option is picked. */
+  image?: string;
 };
 
 export type Category = string;

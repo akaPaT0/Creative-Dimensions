@@ -103,3 +103,7 @@
 - Reuse one lightweight product URL helper for server and client navigation. Preserve the established slug normalization used by product lookup, metadata and sitemaps; do not rewrite stored product data.
 - Pass categories into recommendation cards instead of assuming keychains. Redirect legacy noncanonical product slugs permanently after confirming the product exists.
 - Address demonstrated URL/navigation defects without claiming that they alone explain Google's scheduling. Indexing and branded sitelinks remain Google-controlled outcomes.
+
+## 2026-12-26 — Optional price option photos
+
+Use an optional image URL on each price option and resolve it against the product gallery when tapped. This survives reordering, requires no database migration and keeps cart choices independent of manual browsing. Missing or unlinked photos leave the gallery alone. Prices and checkout continue to use the existing label and price.

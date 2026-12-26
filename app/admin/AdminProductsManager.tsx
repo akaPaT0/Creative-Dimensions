@@ -22,7 +22,7 @@ type Product = {
   images?: string[];
   variants?: { label: string; hex: string; hex2?: string; image: string }[];
   personalization?: { label: string; placeholder?: string; maxLength: number; required: boolean } | null;
-  priceOptions?: { label: string; priceUSD: number }[] | null;
+  priceOptions?: { label: string; priceUSD: number; image?: string }[] | null;
   customizeColors?: {
     modelUrl: string;
     defaultHexes: string[];
@@ -430,8 +430,8 @@ function EditModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
-  const [priceOptionRows, setPriceOptionRows] = useState<{ label: string; price: string }[]>(() =>
-    (product.priceOptions ?? []).map((o) => ({ label: o.label, price: String(o.priceUSD) }))
+  const [priceOptionRows, setPriceOptionRows] = useState<{ label: string; price: string; image?: string }[]>(() =>
+    (product.priceOptions ?? []).map((o) => ({ label: o.label, price: String(o.priceUSD), image: o.image }))
   );
 
   // ✅ Existing images you can reorder/remove
@@ -520,7 +520,11 @@ function EditModal({
 
       // Price options: only sent when they changed.
       const cleanedOptions = priceOptionRows
-        .map((row) => ({ label: row.label.replace(/\s+/g, " ").trim(), priceUSD: Number(row.price) }))
+        .map((row) => ({
+          label: row.label.replace(/\s+/g, " ").trim(),
+          priceUSD: Number(row.price),
+          ...(row.image && existingImages.includes(row.image) && !images.length ? { image: row.image } : {}),
+        }))
         .filter((row) => row.label || row.priceUSD);
       for (const row of cleanedOptions) {
         if (!row.label) throw new Error("Every price option needs a name.");
@@ -682,37 +686,55 @@ function EditModal({
         <div className={`${ui.inset} p-4 space-y-3`}>
           <div className={ui.label}>Price options</div>
           {priceOptionRows.map((row, i) => (
-            <div key={i} className="flex gap-2">
-              <input
-                value={row.label}
-                onChange={(e) =>
-                  setPriceOptionRows((rows) => rows.map((r, j) => (j === i ? { ...r, label: e.target.value } : r)))
-                }
-                maxLength={40}
-                placeholder="e.g. Full set of 5"
-                aria-label="Option name"
-                className={ui.input}
-              />
-              <input
-                value={row.price}
-                onChange={(e) =>
-                  setPriceOptionRows((rows) => rows.map((r, j) => (j === i ? { ...r, price: e.target.value } : r)))
-                }
-                type="number"
-                step="0.5"
-                min={0}
-                placeholder="$"
-                aria-label="Option price in USD"
-                className={`w-28 shrink-0 ${ui.input}`}
-              />
-              <button
-                type="button"
-                onClick={() => setPriceOptionRows((rows) => rows.filter((_, j) => j !== i))}
-                className={`shrink-0 ${ui.btn}`}
-                aria-label={`Remove option ${row.label || i + 1}`}
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
+            <div key={i} className="space-y-2">
+              <div className="flex gap-2">
+                <input
+                  value={row.label}
+                  onChange={(e) =>
+                    setPriceOptionRows((rows) => rows.map((r, j) => (j === i ? { ...r, label: e.target.value } : r)))
+                  }
+                  maxLength={40}
+                  placeholder="e.g. Full set of 5"
+                  aria-label="Option name"
+                  className={ui.input}
+                />
+                <input
+                  value={row.price}
+                  onChange={(e) =>
+                    setPriceOptionRows((rows) => rows.map((r, j) => (j === i ? { ...r, price: e.target.value } : r)))
+                  }
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  placeholder="$"
+                  aria-label="Option price in USD"
+                  className={`w-28 shrink-0 ${ui.input}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setPriceOptionRows((rows) => rows.filter((_, j) => j !== i))}
+                  className={`shrink-0 ${ui.btn}`}
+                  aria-label={`Remove option ${row.label || i + 1}`}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+              {existingImages.length > 0 && !images.length && (
+                <select
+                  className={ui.input}
+                  aria-label={`Gallery photo for ${row.label || i + 1}`}
+                  value={row.image ?? ""}
+                  onChange={(e) => {
+                    const image = e.target.value;
+                    setPriceOptionRows((rows) => rows.map((r, j) => j === i ? { ...r, image } : r));
+                  }}
+                >
+                  <option value="">Keep current photo</option>
+                  {existingImages.map((url, index) => (
+                    <option key={url} value={url}>Photo {index + 1}</option>
+                  ))}
+                </select>
+              )}
             </div>
           ))}
           {priceOptionRows.length < 12 && (

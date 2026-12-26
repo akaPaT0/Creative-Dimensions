@@ -103,3 +103,16 @@ test("listings say From only when option prices differ", () => {
   assert.equal(pricePrefix({ priceOptions: [{ priceUSD: 5 }, { priceUSD: 5 }] }), "");
   assert.equal(pricePrefix({}), "");
 });
+
+test("option photos survive storage, while unlinked options stay unchanged", () => {
+  const image = "https://example.com/elder.webp";
+  const options = normalizePriceOptions(JSON.stringify([
+    { label: "Elder", priceUSD: 7, image },
+    { label: "Other", priceUSD: 7, image: " " },
+  ]));
+  assert.deepEqual(options, [
+    { label: "Elder", priceUSD: 7, image },
+    { label: "Other", priceUSD: 7 },
+  ]);
+  assert.equal(unitPriceFor({ priceUSD: 8, priceOptions: options }, { option: { label: "Elder" } }), 7);
+});

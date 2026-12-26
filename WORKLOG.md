@@ -174,3 +174,7 @@ Branch `claude/custom-products-page` adds `/custom`: 46 product photos grouped i
 - Production regression checks passed: old fidget slug returns 308 to lowercase hyphenated path; category card uses canonical slug; accessory recommendations point into accessories; custom quote canonical present. Apex domain returns 308 to www while retaining path and query, then 200.
 - Search Console displayed “Sitemap submitted successfully” for the canonical www sitemap. Receipt saved locally at `C:/Users/Patrick/.codex/visualizations/2026/10/28/01a18464-647c-7160-ac3f-7398b8d478b1/sitemap-submitted.png`. This is submission confirmation, not an indexing guarantee.
 - Remaining: manual Request indexing needs Google's reCAPTCHA service to work; retry important categories/products through Search Console. Monitor index changes after Google recrawls. No background automation was created. Original local checkout remains untouched apart from its earlier audit worklog.
+
+## 2026-12-26 — Wand option photos and darker renders
+
+Requested a gallery jump on selection and a moderately darker brown. Updated ProductSelection, ProductPriceOption, product-options normalization/tests and AdminProductsManager. Rendered the three supplied wand models in chestnut, two views each. Checked Android parsing, TypeScript and 11 product tests. Targeted lint has one existing hook warning in AdminProductsManager. Verify the deployed FAHP001 gallery after catalog refresh. Physical filament color is approximate.

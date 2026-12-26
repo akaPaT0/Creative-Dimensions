@@ -103,3 +103,7 @@
 
 - This change was isolated from the dirty original checkout. Original uncommitted auth/commerce changes were neither copied nor released. Do not reset or synchronize that checkout without inspecting its state.
 - Commerce architecture and setup are documented in README.md. This SEO change does not alter auth, database access, checkout, pricing, orders or admin behavior.
+
+## 2026-12-26 — Wand gallery
+
+FAHP001 uses three $7 price options, each linked by image URL to its full-length chestnut render. Admin price options can link an existing gallery photo. The website jumps to the linked slide on selection. The native Android choice parser continues to use label and price only.
