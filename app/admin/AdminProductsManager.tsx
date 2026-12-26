@@ -687,7 +687,7 @@ function EditModal({
           <div className={ui.label}>Price options</div>
           {priceOptionRows.map((row, i) => (
             <div key={i} className="space-y-2">
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2 sm:flex-nowrap">
                 <input
                   value={row.label}
                   onChange={(e) =>
@@ -696,7 +696,7 @@ function EditModal({
                   maxLength={40}
                   placeholder="e.g. Full set of 5"
                   aria-label="Option name"
-                  className={ui.input}
+                  className={`min-w-0 ${ui.input}`}
                 />
                 <input
                   value={row.price}
@@ -708,7 +708,7 @@ function EditModal({
                   min={0}
                   placeholder="$"
                   aria-label="Option price in USD"
-                  className={`w-28 shrink-0 ${ui.input}`}
+                  className={`w-28! max-sm:flex-1 sm:shrink-0 ${ui.input}`}
                 />
                 <button
                   type="button"
