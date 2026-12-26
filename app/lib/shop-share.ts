@@ -10,7 +10,7 @@ export const SHOP_SHARE_CARDS: Record<string, { title: string; description: stri
   featured: {
     title: "Featured 3D Prints",
     description: "Our hand-picked 3D printed keychains, props, desk pieces and gifts. Made in Lebanon, delivered to your door.",
-    image: "/share/featured-2026-12.jpg",
+    image: "/share/featured-2026-12b.jpg",
     alt: "Featured 3D prints from Creative Dimensions",
   },
   christmas: {
