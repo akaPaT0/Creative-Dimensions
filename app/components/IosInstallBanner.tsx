@@ -82,7 +82,7 @@ export default function IosInstallBanner() {
 
   return (
     <div
-      role="dialog"
+      data-app-banner role="dialog"
       aria-label="Add Creative Dimensions to your home screen"
       className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[45] mx-auto max-w-md lg:top-24 rounded-2xl border border-white/15 bg-[#161619]/95 p-4 text-white shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md"
     >
