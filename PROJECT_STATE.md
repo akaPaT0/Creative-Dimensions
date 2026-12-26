@@ -1,5 +1,9 @@
 # Project state
 
+## Category share cards (2026-12-26, awaiting the owner's yes)
+
+- Branch `claude/share-cards`: shareable `/shop?filter=...` links for 8 more categories with the redone cards. Do not merge or deploy before he approves the pictures.
+
 ## New Arrivals and Featured newest first (2026-12-26, released on main)
 
 - Branch `claude/newest-first`, merged to main at the owner's request. `supabase-product-created-at.sql` was applied to the live database first (75 of 75 products dated). Android build 35 has the matching app changes. Rollback: redeploy `dpl_CACAnotqz36qnxh6MvHURPsDc7RT` (main `f2d7219`); the extra `created_at` column can stay. The profile photo fix has not been tested with a real signed-in account.

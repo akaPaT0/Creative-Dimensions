@@ -1,0 +1,10 @@
+{
+"christmas":{"word":"Christmas","items":[["deer",112,335,1],["ornaments",800,178,3],["gnome",350,318,2],["santabowl",558,318,4]]},
+"halloween":{"word":"Halloween","items":[["coffin",112,315,2],["skeleton",905,262,2],["pumpkin",276,268,4],["ghost",588,282,3]]},
+"keychains":{"word":"Keychains","items":[["crab",112,268,2],["rim",868,245,2],["cat",372,300,3],["w203",560,140,4]]},
+"desk-add-ons":{"word":"Desk add-ons","top":66,"items":[["qr",150,335,3],["notes",385,262,2],["bizcard",738,255,3]]},
+"accessories":{"word":"Accessories","top":66,"items":[["shells",92,262,2],["skull",452,322,3],["dragon",640,322,2],["ghostface",832,322,3]]},
+"fanboys":{"word":"Fanboys & gaming","top":48,"items":[["katana",128,390,1],["marvel",300,240,2],["steve",842,345,3]]},
+"tools":{"word":"Tools","ls":0.07,"top":78,"items":[["calwhite",400,305,2],["caldark",618,305,3]]},
+"new-arrivals":{"word":"New arrivals","top":66,"items":[["avengers",78,240,2],["trees",398,143,3],["wandstand",716,205,2]]}
+}
