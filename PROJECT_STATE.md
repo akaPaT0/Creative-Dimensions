@@ -1,8 +1,8 @@
 # Project state
 
-## Category share cards (2026-12-26, awaiting the owner's yes)
+## Category share cards (2026-12-26, released on main)
 
-- Branch `claude/share-cards`: shareable `/shop?filter=...` links for 8 more categories with the redone cards. Do not merge or deploy before he approves the pictures.
+- Shareable `/shop?filter=...` links for 8 more categories, and one matching set of 9 cards including Featured. The owner approved the pictures on 2026-12-26.
 
 ## New Arrivals and Featured newest first (2026-12-26, released on main)
 

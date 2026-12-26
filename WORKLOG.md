@@ -2,7 +2,7 @@
 
 ## 2026-12-26 · Category share cards redone
 
-Branch `claude/share-cards`, not released. The 8 category cards were rebuilt after the owner rejected the first set: 27 products cut out with Nano Banana 3 in Google Flow, each compared with its website photo, and placed on one dark stage. New file names end in `-2026-12b.jpg`; the 8 earlier, never released pictures were removed. Flow refused two Doctor Doom photos, so that product is not on a card. Featured was then redone the same way at his request, from the same cut-outs (only products marked Featured); its old picture `featured-2026-12.jpg` stays because it is live and already in sent links. The owner said the unlit Marvel lightbox did not look like a lightbox, so Featured and Fanboys now use its lit photo with a glow. Rules are in `AGENTS.md`, sources in `catalog/share-cards/`.
+Branch `claude/share-cards`, released on `main` the same day after the owner's yes. The 8 category cards were rebuilt after the owner rejected the first set: 27 products cut out with Nano Banana 3 in Google Flow, each compared with its website photo, and placed on one dark stage. New file names end in `-2026-12b.jpg`; the 8 earlier, never released pictures were removed. Flow refused two Doctor Doom photos, so that product is not on a card. Featured was then redone the same way at his request, from the same cut-outs (only products marked Featured); its old picture `featured-2026-12.jpg` stays because it is live and already in sent links. The owner said the unlit Marvel lightbox did not look like a lightbox, so Featured and Fanboys now use its lit photo with a glow. Rules are in `AGENTS.md`, sources in `catalog/share-cards/`.
 
 ## 2026-12-26 · Newest first in New Arrivals and Featured
 
