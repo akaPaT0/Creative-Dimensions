@@ -6,6 +6,7 @@ import Link from "next/link";
 import FeaturedCarousel from "../components/FeaturedCarousel";
 import type { Product } from "./ShopCatalogClient";
 import { pricePrefix } from "@/app/lib/product-options";
+import { newestFirst } from "@/app/lib/newest-first";
 
 function getCardImage(p: Product) {
   if (Array.isArray(p.images) && p.images.length > 0) return p.images[0];
@@ -64,7 +65,7 @@ export default function DynamicCategoryStage({
   products: Product[];
 }) {
   const items = useMemo(() => {
-    const feat = products.filter((p) => p.featured === true);
+    const feat = newestFirst(products.filter((p) => p.featured === true));
     return feat.length > 0 ? feat : products.slice(0, 6);
   }, [products]);
 

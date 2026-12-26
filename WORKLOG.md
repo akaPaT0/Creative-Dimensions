@@ -1,5 +1,9 @@
 # Worklog
 
+## 2026-12-26 · Newest first in New Arrivals and Featured
+
+Branch `claude/newest-first`. Sorted the homepage Featured row, Signature Prints, the New Arrivals tab and `/shop/new-arrivals` by date added; `/api/products` now includes `createdAt` for Android build 35. Not released. `supabase-product-created-at.sql` is NOT applied: apply it before releasing, or products added later have no date.
+
 ## 2026-12-26: Custom products page
 
 Branch `claude/custom-products-page` adds `/custom`: 46 product photos grouped into 17 pieces, with the order form and WhatsApp on each. Replaces the rejected draft on `claude/custom-print-page`. Also adds a Custom link to the shop menus, a figurine type to the request form, and `/custom` to the sitemap. Uses the shop's dark theme, swipe carousels and category tabs after the owner's phone review. Released with the owner's OK.

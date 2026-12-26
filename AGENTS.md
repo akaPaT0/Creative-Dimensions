@@ -29,6 +29,15 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 - A cached loader must never turn a failed database read into an empty list, because the empty result would be cached for a day and the shop would look empty. `getProducts` throws instead, so Next.js keeps the last good page.
 - Don't turn a static page into a dynamic one (cookies, headers or `no-store` in the page) unless the page really needs per-visitor data.
 
+## New Arrivals and Featured: newest to oldest
+
+- Owner's rule (Dec 26 2026): every New Arrivals list and every Featured list shows the newest product first and the oldest last, on the website AND in the Android app. "Newest" means the date the product was added, not the date it was edited or marked New or Featured.
+- Always sort these lists with `newestFirst` (`app/lib/newest-first.ts`). It covers the homepage Featured row (sorted before it is cut to 10), "Signature Prints" and the New Arrivals tab on `/shop`, and `/shop/new-arrivals`. Any new list of new or featured products must use it too. A price sort the customer picks still wins.
+- Never rely on the order the database returns: without a sort it is random and changes when a product is edited. That was the bug.
+- The date is `products.created_at`, which the database fills in when a row is inserted (`supabase-product-created-at.sql`). Never write it when saving an edit. `app/lib/product-added-dates.ts` holds the dates of the 75 older products as a fallback; don't add new ones there.
+- `/api/products` sends it as `createdAt`, and the Android app (build 35 and up) sorts with it. Don't remove or rename that field.
+- Sorting happens when the static page is built or in the browser, so it costs no extra Vercel server time. Keep it that way: no dynamic pages, extra queries or shorter timers for it.
+
 ## Images: never through Vercel's image optimizer
 
 - Since November 2026 photos are pre-scaled WebP files at 160, 400, 800 and 1600 px. Bundled catalog photos live in `public/catalog-variants/`, and other photos go through `/api/img`, which makes each size once and lets the CDN cache it for a year.

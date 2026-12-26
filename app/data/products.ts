@@ -34,6 +34,8 @@ export type Product = {
   available?: boolean;
   isNew?: boolean;
   featured?: boolean;
+  /** When the product was added (ISO). Sorts New Arrivals and Featured; read-only. */
+  createdAt?: string;
   image?: string;
   images?: string[];
   /** Optional colour options, each linked to one of the images. */

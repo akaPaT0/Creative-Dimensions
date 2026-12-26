@@ -4,6 +4,7 @@ import { supabase } from "@/app/lib/supabase/clients";
 import { normalizeVariants } from "@/app/lib/product-variants";
 import { normalizePersonalization } from "@/app/lib/product-personalization";
 import { normalizePriceOptions } from "@/app/lib/product-options";
+import { PRODUCT_ADDED_DATES } from "@/app/lib/product-added-dates";
 
 const TABLE = "products";
 
@@ -111,6 +112,7 @@ function normalizeProduct(input: unknown): Product | null {
     available: typeof row.available === "boolean" ? row.available : undefined,
     isNew: asBool(row.isNew) || undefined,
     featured: asBool(row.featured) || undefined,
+    createdAt: asText(row.created_at) || PRODUCT_ADDED_DATES[id],
     image: image || undefined,
     images: images.length ? images : undefined,
     customizeColors:
@@ -133,6 +135,7 @@ function normalizeProducts(raw: unknown): Product[] {
     .filter((x): x is Product => Boolean(x));
 }
 
+// Leaves out createdAt on purpose: the database sets it once, when a product is added.
 function toDbRow(product: Product) {
   return {
     SKU: product.id,
@@ -198,7 +201,7 @@ async function getProductsFromDbOrThrow() {
 // or the empty list gets cached for a day. See AGENTS.md.
 export const getProducts = unstable_cache(
   async () => getProductsFromDbOrThrow(),
-  ["products-list"],
+  ["products-list-v2"], // new key when the shape changes, so an old cached list is never reused
   { revalidate: 86400, tags: ["products"] }
 );
 

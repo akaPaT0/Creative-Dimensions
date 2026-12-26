@@ -6,6 +6,7 @@ import Footer from "../components/Footer";
 import Link from "next/link";
 import Image from "next/image";
 import { getProducts } from "../lib/products-db";
+import { newestFirst } from "../lib/newest-first";
 import type { Product } from "../shop/ShopCatalogClient";
 import TemphomeCustomRequestCta from "../components/TemphomeCustomRequestCta";
 import FeaturedCarousel from "../components/FeaturedCarousel";
@@ -70,7 +71,7 @@ function getStableKey(p: Product) {
 
 export default async function TempHomePage() {
   const products = await getProducts();
-  const featured = products.filter((p) => p.featured === true);
+  const featured = newestFirst(products.filter((p) => p.featured === true));
 
   const heroSlugs = ["full-scale-retractable-katana", "minecraft-armor-stand", "qr-payment-stand"];
   const heroProducts = [

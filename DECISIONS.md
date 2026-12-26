@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-26 · New Arrivals and Featured show newest to oldest
+
+- Owner's rule for the website and the app. Products had no date and no list was sorted, so both showed the database's storage order. Added `products.created_at` (set by the database on insert) and one shared sort, `newestFirst`. Existing products use their first photo upload as the date; products imported in March 2026 therefore follow import order. Other lists keep their order. Rules in AGENTS.md.
+
 ## 2026-12-19 · Show iPhone Safari visitors how to add the shop to their home screen
 
 - iPhone gives websites no install prompt, so the owner asked for a small banner on iPhone and iPad Safari with the Share then Add to Home Screen steps. It runs only in the browser, can be closed (remembered for 30 days) and stays off checkout, cart, sign-in and admin pages.

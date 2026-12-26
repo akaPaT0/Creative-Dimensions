@@ -1,5 +1,9 @@
 # Project state
 
+## New Arrivals and Featured newest first (2026-12-26, awaiting the owner's yes)
+
+- Branch `claude/newest-first`, preview only. Release order: apply `supabase-product-created-at.sql`, merge to main, then Android build 35. The preview is correct without the column because the older products' dates are in `app/lib/product-added-dates.ts`.
+
 ## Customer review photos (2026-12-14)
 
 - Local web branch adds up to three optional product photos to the guest and signed-in review form. Admin → Reviews previews photos before approving. Approved thumbnails and full images appear with the review on the homepage and at /reviews.

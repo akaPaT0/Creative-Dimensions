@@ -8,6 +8,7 @@ import LikeIconButton from "../components/LikeIconButton";
 import CartIconButton from "../components/CartIconButton";
 import { Filter, Search, X, ArrowUpDown, Grid3X3, LayoutGrid } from "lucide-react";
 import { pricePrefix } from "@/app/lib/product-options";
+import { newestFirst } from "@/app/lib/newest-first";
 import { track } from "@/app/lib/analytics/track";
 
 export const ALL_CATEGORY_TABS = [
@@ -33,6 +34,7 @@ export type Product = {
   subCategory?: string;
   featured?: boolean;
   isNew?: boolean;
+  createdAt?: string;
   priceUSD?: number;
   priceOptions?: { priceUSD: number }[] | null;
   price?: number | string;
@@ -461,7 +463,7 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
 
     if (category !== "all") {
       if (category === "new-arrivals") {
-        list = list.filter((p) => p.isNew === true);
+        list = newestFirst(list.filter((p) => p.isNew === true));
       } else if (category === "tools") {
         list = list.filter((p) => p.category === "tools" || p.subCategory === "tools");
       } else {

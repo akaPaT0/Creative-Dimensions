@@ -7,6 +7,7 @@ import Background from "../components/Background";
 import CustomOrderBand from "../components/CustomOrderBand";
 import type { Product } from "../data/products";
 import { getProducts } from "../lib/products-db";
+import { newestFirst } from "../lib/newest-first";
 import { getProductPath } from "../lib/product-url";
 import { SITE_URL } from "../lib/site";
 import CategoryGrid, { type CategoryGridItem } from "./CategoryGrid";
@@ -50,6 +51,8 @@ type Props = {
   jsonLdName?: string;
   /** Group by category instead of subcategory (for cross-category pages). */
   labelByCategory?: boolean;
+  /** Newest product first (New Arrivals). */
+  sortNewestFirst?: boolean;
   emptyTitle?: string;
   emptyText?: string;
 };
@@ -61,11 +64,13 @@ export default async function CategoryPage({
   select,
   jsonLdName,
   labelByCategory = false,
+  sortNewestFirst = false,
   emptyTitle = "Coming soon",
   emptyText = "We’re still putting this section together.",
 }: Props) {
   const products = await getProducts();
-  const list = products.filter(select);
+  const selected = products.filter(select);
+  const list = sortNewestFirst ? newestFirst(selected) : selected;
 
   const groupOf = (p: Product) => (labelByCategory ? p.category : p.subCategory || undefined);
   // A label that is the same on every card adds nothing.
