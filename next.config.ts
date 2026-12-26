@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { GOOGLE_CALLBACK_PATH } from "./app/lib/supabase/google-navigation";
 import { savedLinks } from "./app/data/links";
+import { SHOP_SHARE_CARDS } from "./app/lib/shop-share";
 
 // Our Supabase project (database, sign-in, storage). Read at build time; falls back to the live project.
 const supabaseOrigin = (() => {
@@ -81,6 +82,18 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
+  async rewrites() {
+    return {
+      // Shared shop filters: the same address style as /shop, but each with its own preview card.
+      beforeFiles: Object.keys(SHOP_SHARE_CARDS).map((filter) => ({
+        source: "/shop",
+        has: [{ type: "query" as const, key: "filter", value: filter }],
+        destination: `/shop/filter/${filter}`,
+      })),
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async redirects() {
     return [
       { source: "/custom-order", destination: "/?custom-order=1", permanent: false },

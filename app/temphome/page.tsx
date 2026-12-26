@@ -334,7 +334,7 @@ export default async function TempHomePage() {
                     </p>
                   </div>
                   <Link
-                    href="/shop#featured"
+                    href="/shop?filter=featured"
                     className="shrink-0 text-xs sm:text-sm font-semibold text-[#FF8B64] hover:text-[#ffa282] transition-colors flex items-center gap-1 md:mr-2"
                   >
                     <span>See all</span>

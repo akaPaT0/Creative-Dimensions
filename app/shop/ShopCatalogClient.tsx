@@ -10,6 +10,8 @@ import { Filter, Search, X, ArrowUpDown, Grid3X3, LayoutGrid } from "lucide-reac
 import { pricePrefix } from "@/app/lib/product-options";
 import { newestFirst } from "@/app/lib/newest-first";
 import { track } from "@/app/lib/analytics/track";
+import { shopFilterSuffix } from "@/app/lib/shop-share";
+import ShareButton from "@/app/components/ShareButton";
 
 export const ALL_CATEGORY_TABS = [
   { id: "all", label: "All Prints" },
@@ -335,13 +337,13 @@ function ShopSearchBar({
 /** Fired by "Browse all" next to Signature Prints. */
 export const BROWSE_ALL_EVENT = "cd:shop-browse-all";
 
-// Each category button has its own link, /shop#fanboys, so a filtered shop can be copied and shared.
-// A hash keeps /shop one static page. The canonical link follows because phone browsers may share that one.
+// Each category button has its own link (app/lib/shop-share.ts), so a filtered shop can be copied and shared.
+// The canonical link follows because phone browsers may share that one.
 function setShareLink(category: string) {
-  const hash = category === "all" ? "" : `#${category}`;
-  window.history.replaceState(null, "", window.location.pathname + window.location.search + hash);
+  const suffix = shopFilterSuffix(category);
+  window.history.replaceState(null, "", `/shop${suffix}`);
   const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-  if (canonical) canonical.href = canonical.href.split("#")[0] + hash;
+  if (canonical) canonical.href = new URL(canonical.href).origin + "/shop" + suffix;
 }
 
 // Puts "All Products" and the category buttons just below the header, or below the app banner while it is open.
@@ -355,9 +357,16 @@ function scrollToGrid() {
   });
 }
 
-export default function ShopCatalogClient({ products }: { products: Product[] }) {
+export default function ShopCatalogClient({
+  products,
+  initialCategory = "all",
+}: {
+  products: Product[];
+  /** The filter of a shared link, /shop?filter=featured. */
+  initialCategory?: string;
+}) {
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<string | "all">("all");
+  const [category, setCategory] = useState<string | "all">(initialCategory);
   const [subCategory, setSubCategory] = useState<string | "all">("all");
   const [sort, setSort] = useState<"default" | "price-asc" | "price-desc">(
     "default"
@@ -492,11 +501,15 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
   useEffect(() => {
     const handle = () => {
       if (typeof window === "undefined") return;
-      // A shared link such as /shop#fanboys, or "See all" next to Featured on the homepage (/shop#featured).
-      const id = window.location.hash.slice(1);
-      if (!ALL_CATEGORY_TABS.some((tab) => tab.id === id)) return;
-      resetAll();
-      pickCategory(id);
+      // A shared link such as /shop?filter=featured or /shop#fanboys. The address is left as it is:
+      // it may carry a share code (?s=) that the analytics still has to read.
+      const id = window.location.hash.slice(1) || new URLSearchParams(window.location.search).get("filter");
+      const tab = ALL_CATEGORY_TABS.find((item) => item.id === id);
+      if (!tab) return;
+      setSearch("");
+      setSort("default");
+      setSubCategory("all");
+      setCategory(tab.id);
       scrollToGrid();
     };
     const browseAll = () => {
@@ -708,8 +721,8 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
       </div>
 
       {/* ── CATEGORY PILLS (NO WRAPPER BOX) ──────── */}
-      <div className="mt-4 w-full min-w-0 max-w-full">
-        <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1">
+      <div className="mt-4 flex w-full min-w-0 max-w-full items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1">
           {ALL_CATEGORY_TABS.map((tab) => {
             const isActive = category === tab.id;
             return (
@@ -728,6 +741,12 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
             );
           })}
         </div>
+        <ShareButton
+          iconOnly
+          url={`/shop${shopFilterSuffix(category)}`}
+          title={category === "all" ? "Creative Dimensions Shop" : `${ALL_CATEGORY_TABS.find((tab) => tab.id === category)?.label ?? "Shop"} | Creative Dimensions`}
+          className="mb-1 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#FF8B64]/40 bg-[#FF8B64]/10 text-[#FF8B64] transition hover:bg-[#FF8B64]/20"
+        />
       </div>
 
       {/* ── UNIFIED TOOLBAR: SEARCH, SUBCATEGORY & SORT ─────────────── */}
