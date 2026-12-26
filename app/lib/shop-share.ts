@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SITE_URL } from "@/app/lib/site";
+import { SITE_URL } from "./site";
 
 // Shop filters with their own link preview card (WhatsApp, Instagram, Facebook, X).
 // The link is /shop?filter=featured: the same Shop page with the filter already picked. next.config.ts
