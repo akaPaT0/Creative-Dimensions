@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Field, Switch, ui } from "./ui";
 import { Box, ChevronLeft, ChevronRight, ImagePlus, X } from "lucide-react";
 
@@ -70,6 +71,7 @@ export default function AdminProductForm() {
   const [description, setDescription] = useState("");
   const [isNew, setIsNew] = useState(true);
   const [featured, setFeatured] = useState(false);
+  const router = useRouter();
 
   // MULTI images (order matters: first = cover => -1.webp)
   const [images, setImages] = useState<File[]>([]);
@@ -273,6 +275,7 @@ export default function AdminProductForm() {
       const res = await fetch("/api/admin/add-product", { method: "POST", body: fd });
       const data = await readJsonSafe(res);
       if (!res.ok) throw new Error(data?.error || "Failed");
+      router.refresh(); // show it in shop pages this browser already loaded
 
       setMsg(
         `Saved ${data.product.category}/${data.product.slug} (${data.product.images?.length || 0} images)`

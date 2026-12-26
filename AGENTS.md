@@ -25,6 +25,7 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 - Shop, product, home, about and reviews pages are static. They are rebuilt only when an admin change clears their cache: product saves call `revalidateTag("products")` in `app/lib/products-db.ts`, and review moderation calls `revalidatePath`.
 - The only time-based refresh is a once-a-day safety net (`revalidate = 86400`, and `revalidate: 86400` on `getProducts`).
 - Never add a short time-based refresh (60 seconds, 5 minutes, 1 hour) to these pages or to `getProducts`. In December 2026 a 60-second refresh used 90% of the free plan's server time.
+- `/api/products` (the Android app's product list) is static too and is cleared by the same tag, so Admin edits reach the app at once. Never give it an `s-maxage`/`stale-while-revalidate` header: that copy ignores Admin saves. In December 2026 it made edits take 5 to 35 minutes to reach the app.
 - Any new code that writes products must clear the `products` tag, and any new code that changes what a cached page shows must clear that page. Don't shorten the timer to make a change show up.
 - A cached loader must never turn a failed database read into an empty list, because the empty result would be cached for a day and the shop would look empty. `getProducts` throws instead, so Next.js keeps the last good page.
 - Don't turn a static page into a dynamic one (cookies, headers or `no-store` in the page) unless the page really needs per-visitor data.
@@ -33,10 +34,15 @@ The shop runs on Vercel's free (Hobby) plan. Server time, page requests and imag
 
 - Owner's rule (Dec 26 2026): every New Arrivals list and every Featured list shows the newest product first and the oldest last, on the website AND in the Android app. "Newest" means the date the product was added, not the date it was edited or marked New or Featured.
 - Always sort these lists with `newestFirst` (`app/lib/newest-first.ts`). It covers the homepage Featured row (sorted before it is cut to 10), "Signature Prints" and the New Arrivals tab on `/shop`, and `/shop/new-arrivals`. Any new list of new or featured products must use it too. A price sort the customer picks still wins.
+- "Sort: Featured" (the default sort of the `/shop` grid and the app's Shop tab) uses `featuredFirst`: products marked Featured in Admin first, then the rest, each newest first. "Signature Prints" is a separate row above the grid. The grid has a Featured chip, and "See all" next to Featured on the homepage opens `/shop#featured` (the grid, scrolled to and filtered). Keep the website and app the same.
 - Never rely on the order the database returns: without a sort it is random and changes when a product is edited. That was the bug.
 - The date is `products.created_at`, which the database fills in when a row is inserted (`supabase-product-created-at.sql`). Never write it when saving an edit. `app/lib/product-added-dates.ts` holds the dates of the 75 older products as a fallback; don't add new ones there.
 - `/api/products` sends it as `createdAt`, and the Android app (build 35 and up) sorts with it. Don't remove or rename that field.
 - Sorting happens when the static page is built or in the browser, so it costs no extra Vercel server time. Keep it that way: no dynamic pages, extra queries or shorter timers for it.
+
+## Profile photos: the uploaded photo wins over Google's
+
+- Read a user's photo with `userAvatar` (`app/lib/avatar.ts`), never `user_metadata.avatar_url` directly: Supabase replaces that field with the Google photo at every Google sign-in. The uploaded photo is kept in `user_metadata.shop_avatar_url` and `profiles.avatar_url`. The Android app reads the same field.
 
 ## Images: never through Vercel's image optimizer
 

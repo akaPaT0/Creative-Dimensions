@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSupabaseUser } from "@/app/lib/supabase/auth-server";
 import { supabaseAdmin } from "@/app/lib/supabase/admin";
+import { userAvatar } from "@/app/lib/avatar";
 
 // Log the technical details on the server; show the visitor a plain message.
 function serverError(error: unknown) {
@@ -32,7 +33,7 @@ function toClientFromMetadata(userId: string, email: string, metadata: Record<st
     firstName: asText(metadata?.first_name),
     lastName: asText(metadata?.last_name),
     username: asText(metadata?.username),
-    avatarUrl: asText(metadata?.avatar_url),
+    avatarUrl: userAvatar(metadata),
     createdAt: "",
     updatedAt: "",
   };
@@ -94,8 +95,19 @@ export async function GET(req: Request) {
     });
   }
 
+  // Photos uploaded before `shop_avatar_url` existed: copy it over once, so the
+  // header and the app stop showing Google's photo (see app/lib/avatar.ts).
+  const uploaded = asText(data.avatar_url);
+  let photoSynced = false;
+  if (uploaded.includes(`/avatars/${auth.userId}/`) && asText(auth.user.user_metadata?.shop_avatar_url) !== uploaded) {
+    photoSynced = await supabaseAdmin.auth.admin
+      .updateUserById(auth.userId, { user_metadata: { ...(auth.user.user_metadata || {}), shop_avatar_url: uploaded } })
+      .then(({ error: syncError }) => !syncError, () => false);
+  }
+
   return NextResponse.json({
     profile: toClient(data as Record<string, unknown>, auth.email),
+    ...(photoSynced ? { photoSynced } : {}),
   });
 }
 
@@ -132,6 +144,7 @@ export async function PUT(req: Request) {
       last_name: lastName,
       username,
       avatar_url: avatarUrl,
+      shop_avatar_url: avatarUrl,
     };
 
     const { data: updated, error: metadataError } = await supabaseAdmin.auth.admin.updateUserById(
@@ -165,6 +178,7 @@ export async function PUT(req: Request) {
         last_name: lastName,
         username,
         avatar_url: avatarUrl,
+        shop_avatar_url: avatarUrl,
       },
     })
     .catch(() => null);

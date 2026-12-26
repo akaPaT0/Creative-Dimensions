@@ -181,7 +181,8 @@ export async function getProductsFromDb() {
 // would be saved for up to a day and the shop would show no products. Throwing
 // means nothing is cached, and Next.js keeps serving the last good page (or the
 // build fails and Vercel keeps the previous deployment) until the next try.
-async function getProductsFromDbOrThrow() {
+// Admin also uses it, so the owner always sees what is really saved.
+export async function getProductsFromDbOrThrow() {
   const { data, error } = await supabase.from(TABLE).select("*");
 
   if (error) {

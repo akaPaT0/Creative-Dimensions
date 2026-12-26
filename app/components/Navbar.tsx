@@ -1,5 +1,6 @@
 "use client";
 
+import { userAvatar } from "@/app/lib/avatar";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -291,7 +292,7 @@ function MobileMenuContent({
     (typeof user?.user_metadata?.name === "string" && user.user_metadata.name.trim()) ||
     user?.email?.split("@")[0] ||
     "Account";
-  const avatar = typeof user?.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : "";
+  const avatar = userAvatar(user?.user_metadata);
 
   const isAdmin = useIsAdmin();
 
@@ -441,7 +442,7 @@ function AuthButtons({ onSignIn }: { onSignIn: () => void }) {
     (typeof user?.user_metadata?.name === "string" && user.user_metadata.name.trim()) ||
     user?.email?.split("@")[0] ||
     "Account";
-  const avatar = isLoaded && typeof user?.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : "";
+  const avatar = isLoaded ? userAvatar(user?.user_metadata) : "";
 
   const [menuOpen, setMenuOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);

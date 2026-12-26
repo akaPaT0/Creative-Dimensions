@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import ImageSorter from "./components/ImageSorter";
 import VariantEditor, { type VariantDraft } from "./components/VariantEditor";
 import { suggestSwatch } from "@/app/lib/product-variants";
@@ -48,6 +49,8 @@ function mergeUnique(values: string[]) {
 }
 
 export default function AdminProductsManager() {
+  // After a save, router.refresh() drops shop pages this browser already loaded, so the edit shows on the next click.
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
   const [q, setQ] = useState("");
@@ -94,6 +97,7 @@ export default function AdminProductsManager() {
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data?.error || "Failed to save");
+      router.refresh();
     } catch (e) {
       setProducts((list) => list.map((x) => (x.id === p.id ? { ...x, [flag]: !value } : x)));
       setMsg(`${p.name}: ${e instanceof Error ? e.message : "Could not update"}`);
@@ -312,6 +316,7 @@ export default function AdminProductsManager() {
           onClose={() => setEditing(null)}
           onSaved={async () => {
             setEditing(null);
+            router.refresh();
             await refresh();
           }}
         />
@@ -323,6 +328,7 @@ export default function AdminProductsManager() {
           onCancel={() => setDeleting(null)}
           onDeleted={async () => {
             setDeleting(null);
+            router.refresh();
             await refresh();
           }}
         />

@@ -30,6 +30,7 @@ import { OrderStatusBadge } from "../components/OrderStatus";
 import type { Product } from "../data/products";
 import { getProductPath } from "../lib/product-url";
 import AvatarCropper from "../components/AvatarCropper";
+import { userAvatar } from "../lib/avatar";
 import { openInvoiceWindow } from "@/app/lib/invoiceWindow";
 import { authFetch, useSupabaseAuth } from "@/app/lib/supabase/auth-client";
 
@@ -180,14 +181,17 @@ function AccountPanel() {
       const res = await authFetch("/api/profile", { cache: "no-store" });
       const data = (await res.json().catch(() => ({}))) as {
         profile?: { firstName?: string; lastName?: string; username?: string; avatarUrl?: string };
+        photoSynced?: boolean;
       };
       if (!alive) return;
       const p = data.profile;
       setFirstName(p?.firstName ?? (typeof meta.first_name === "string" ? meta.first_name : ""));
       setLastName(p?.lastName ?? (typeof meta.last_name === "string" ? meta.last_name : ""));
       setUsername(p?.username ?? (typeof meta.username === "string" ? meta.username : ""));
-      setAvatarUrl(p?.avatarUrl ?? (typeof meta.avatar_url === "string" ? meta.avatar_url : ""));
+      setAvatarUrl(p?.avatarUrl ?? userAvatar(meta));
       setLoadingProfile(false);
+      // The server just put the uploaded photo back over Google's: update the header too.
+      if (data.photoSynced) await refreshUser().catch(() => {});
     }
 
     void load();
@@ -489,7 +493,10 @@ function AccountPanel() {
 
   if (!isLoaded || !user) return null;
 
-  const displayAvatar = avatarUrl || (typeof meta.avatar_url === "string" ? meta.avatar_url : "");
+  // While the profile loads, show only a photo known to be the uploaded one, never Google's for a moment.
+  const displayAvatar = avatarUrl || (loadingProfile
+    ? (typeof meta.shop_avatar_url === "string" ? meta.shop_avatar_url : "")
+    : userAvatar(meta));
   const fullName = [firstName, lastName].filter((x) => x.trim()).join(" ");
 
   const addressLines = (a: SavedAddress) => (

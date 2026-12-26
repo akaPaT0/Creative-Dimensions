@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getProducts } from "@/app/lib/products-db";
+import { getProductsFromDbOrThrow } from "@/app/lib/products-db";
 import { requireSupabaseAdmin } from "@/app/lib/supabase/auth-server";
 
 function json(res: unknown, status = 200) {
@@ -11,7 +11,7 @@ export async function GET(req: Request) {
     const admin = await requireSupabaseAdmin(req);
     if ("response" in admin) return admin.response;
 
-    const products = await getProducts();
+    const products = await getProductsFromDbOrThrow();
     return json({ ok: true, products });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to load products";

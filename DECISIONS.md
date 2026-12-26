@@ -2,7 +2,7 @@
 
 ## 2026-12-26 · New Arrivals and Featured show newest to oldest
 
-- Owner's rule for the website and the app. Products had no date and no list was sorted, so both showed the database's storage order. Added `products.created_at` (set by the database on insert) and one shared sort, `newestFirst`. Existing products use their first photo upload as the date; products imported in March 2026 therefore follow import order. Other lists keep their order. Rules in AGENTS.md.
+- Owner's rule for the website and the app. Products had no date and no list was sorted, so both showed the database's storage order. Added `products.created_at` (set by the database on insert) and one shared sort, `newestFirst`. Existing products use their first photo upload as the date; products imported in March 2026 therefore follow import order. "Sort: Featured" puts Admin-featured products first, then the rest, newest first. `/api/products` became static and tag-cleared, because its 5-minute CDN copy ignored Admin saves. Uploaded profile photos moved to their own metadata field, because Google sign-in overwrote them. Rules in AGENTS.md.
 
 ## 2026-12-19 · Show iPhone Safari visitors how to add the shop to their home screen
 

@@ -8,11 +8,12 @@ import LikeIconButton from "../components/LikeIconButton";
 import CartIconButton from "../components/CartIconButton";
 import { Filter, Search, X, ArrowUpDown, Grid3X3, LayoutGrid } from "lucide-react";
 import { pricePrefix } from "@/app/lib/product-options";
-import { newestFirst } from "@/app/lib/newest-first";
+import { featuredFirst, newestFirst } from "@/app/lib/newest-first";
 import { track } from "@/app/lib/analytics/track";
 
 export const ALL_CATEGORY_TABS = [
   { id: "all", label: "All Prints" },
+  { id: "featured", label: "Featured" },
   { id: "christmas", label: "Christmas" },
   { id: "halloween", label: "Halloween" },
   { id: "keychains", label: "Keychains" },
@@ -354,6 +355,8 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
     for (const p of products) {
       if (category === "new-arrivals") {
         if (!p.isNew) continue;
+      } else if (category === "featured") {
+        if (!p.featured) continue;
       } else if (category === "tools") {
         if (p.category !== "tools" && p.subCategory !== "tools") continue;
       } else if (category !== "all" && p.category !== category) {
@@ -450,6 +453,12 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
     const handle = () => {
       if (typeof window === "undefined") return;
       if (window.location.hash === "#all") resetAll();
+      // "See all" next to Featured on the homepage: the grid, filtered to Featured.
+      if (window.location.hash === "#featured") {
+        resetAll();
+        setCategory("featured");
+        document.getElementById("featured")?.scrollIntoView();
+      }
     };
     handle();
     window.addEventListener("hashchange", handle);
@@ -463,7 +472,9 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
 
     if (category !== "all") {
       if (category === "new-arrivals") {
-        list = newestFirst(list.filter((p) => p.isNew === true));
+        list = list.filter((p) => p.isNew === true);
+      } else if (category === "featured") {
+        list = list.filter((p) => p.featured === true);
       } else if (category === "tools") {
         list = list.filter((p) => p.category === "tools" || p.subCategory === "tools");
       } else {
@@ -486,6 +497,8 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
       list.sort((a, b) => getNumericPrice(a) - getNumericPrice(b));
     } else if (sort === "price-desc") {
       list.sort((a, b) => getNumericPrice(b) - getNumericPrice(a));
+    } else {
+      list = category === "new-arrivals" ? newestFirst(list) : featuredFirst(list);
     }
 
     return list;
@@ -631,8 +644,10 @@ export default function ShopCatalogClient({ products }: { products: Product[] })
 
     <section
       id="all"
-      className="mt-20 sm:mt-28 w-full min-w-0 max-w-full"
+      className="relative mt-20 sm:mt-28 w-full min-w-0 max-w-full"
     >
+      {/* Where /shop#featured lands, just below the fixed header. */}
+      <span id="featured" className="absolute top-0 scroll-mt-24 sm:scroll-mt-28" aria-hidden="true" />
       <div className="flex items-baseline justify-between gap-3 text-left mb-3 sm:mb-4">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">All Products</h2>
